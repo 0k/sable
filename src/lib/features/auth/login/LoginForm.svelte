@@ -7,7 +7,6 @@
   import { MOTION_MS, motionMs } from '#lib/ui/motion.js';
   import type { LoginFlowsView } from '#src/generated/protocol';
   import Button from '#lib/ui/primitives/Button.svelte';
-  import AuthMethodToggle from '../shared/AuthMethodToggle.svelte';
   import LoginMethod from './LoginMethod.svelte';
   import PasswordLoginForm from './PasswordLoginForm.svelte';
   import AuthStatusSlot from '../shared/AuthStatusSlot.svelte';
@@ -68,7 +67,6 @@
 
   const core = useCoreClient();
   let isAuthenticating = $derived(core.status === 'authenticating');
-  let showAllLoginMethods = $state(false);
   let displayedHomeserver = $state(homeserver);
   let isLoginControlsDisabled = $derived(
     isCheckingHomeserver || homeserver !== displayedHomeserver
@@ -89,9 +87,9 @@
     if (!flows) return 0;
     return loginMethodOrder.filter((method) => flows[method]).length;
   });
-  let isPasswordLoginVisible = $derived(
-    offeredFlows?.password === true && (showAllLoginMethods || preferredLoginMethod === 'password')
-  );
+  // Every method the provider offers is shown at once, password first: no
+  // method hides behind a "More ways to sign in" toggle.
+  let isPasswordLoginVisible = $derived(offeredFlows?.password === true);
   let forgotPasswordHref = $derived(
     offeredFlows?.password && !offeredFlows.oidc
       ? resetPasswordHref(displayedHomeserver, page.url.searchParams.has('addAccount'))
@@ -127,7 +125,6 @@
     const flows = await onValidateHomeserver();
     if (flows && validation === latestValidation) {
       displayedHomeserver = homeserver;
-      showAllLoginMethods = false;
     }
     return flows;
   }
@@ -218,7 +215,30 @@
         </div>
       {/if}
 
-      {#if loginFlows?.oidc && (showAllLoginMethods || preferredLoginMethod === 'oidc')}
+      {#if isPasswordLoginVisible}
+        <LoginMethod>
+          <PasswordLoginForm
+            invalidField={invalidField === 'homeserver' ? null : invalidField}
+            {fieldError}
+            {loginError}
+            {isAuthenticating}
+            isCheckingHomeserver={isLoginControlsDisabled}
+            resetPasswordHref={forgotPasswordHref}
+            bind:username
+            bind:password
+            onClearFieldError={(field: Exclude<LoginField, 'homeserver'>) => {
+              if (field === 'username') {
+                userServerError = null;
+                declinedServer = null;
+              }
+              onClearFieldError(field);
+            }}
+            onUsernameBlur={() => void followUsernameServer()}
+          />
+        </LoginMethod>
+      {/if}
+
+      {#if loginFlows?.oidc}
         <LoginMethod>
           <div class="actions sso-actions">
             <LoginProviderButton
@@ -233,7 +253,7 @@
         </LoginMethod>
       {/if}
 
-      {#if loginFlows?.sso && (showAllLoginMethods || preferredLoginMethod === 'sso')}
+      {#if loginFlows?.sso}
         <LoginMethod>
           {#if loginFlows.sso_identity_providers.length > 0}
             <div class="actions sso-actions">
@@ -258,29 +278,6 @@
           {/if}
         </LoginMethod>
       {/if}
-
-      {#if isPasswordLoginVisible}
-        <LoginMethod>
-          <PasswordLoginForm
-            invalidField={invalidField === 'homeserver' ? null : invalidField}
-            {fieldError}
-            {loginError}
-            {isAuthenticating}
-            isCheckingHomeserver={isLoginControlsDisabled}
-            resetPasswordHref={forgotPasswordHref}
-            bind:username
-            bind:password
-            onClearFieldError={(field: Exclude<LoginField, 'homeserver'>) => {
-              if (field === 'username') {
-                userServerError = null;
-                declinedServer = null;
-              }
-              onClearFieldError(field);
-            }}
-            onUsernameBlur={() => void followUsernameServer()}
-          />
-        </LoginMethod>
-      {/if}
     </div>
 
     {#if onQrLogin}
@@ -289,19 +286,6 @@
           <QrCodeIcon size={18} aria-hidden="true" />{i18n.t('qrLogin.titleLogin')}
         </Button>
       </div>
-    {/if}
-
-    {#if availableLoginMethodCount > 1}
-      <AuthMethodToggle
-        expanded={showAllLoginMethods}
-        controls={methodSlotId}
-        showLabel={i18n.t('auth.moreWaysToSignIn')}
-        hideLabel={i18n.t('auth.hideOtherWaysToSignIn')}
-        disabled={isLoginControlsDisabled}
-        onToggle={() => {
-          showAllLoginMethods = !showAllLoginMethods;
-        }}
-      />
     {/if}
   </div>
 </form>
