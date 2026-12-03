@@ -183,3 +183,36 @@ test('the password toggle changes its name instead of exposing a pressed state',
   await user.click(show);
   expect(screen.getByRole('button', { name: 'Hide password' })).not.toHaveAttribute('aria-pressed');
 });
+
+const passwordAndSsoFlows: LoginFlowsView = {
+  ...flows,
+  sso: true,
+  sso_identity_providers: [{ id: 'oidc-odoo', name: 'odoo-sso', icon: null, brand: null }],
+};
+
+test('every offered sign-in method is shown at once, with no toggle to reveal more', () => {
+  setup(() => Promise.resolve(passwordAndSsoFlows), { loginFlows: passwordAndSsoFlows });
+  expect(screen.getByRole('textbox', { name: 'Username, Matrix ID or email' })).toBeVisible();
+  expect(screen.getByLabelText('Password', { selector: 'input' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in with password' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Sign in with odoo-sso' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'More ways to sign in' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Hide other ways to sign in' })).toBeNull();
+});
+
+test('password sign-in comes before the single sign-on providers', () => {
+  setup(() => Promise.resolve(passwordAndSsoFlows), { loginFlows: passwordAndSsoFlows });
+  const passwordButton = screen.getByRole('button', { name: 'Sign in with password' });
+  const ssoButton = screen.getByRole('button', { name: 'Sign in with odoo-sso' });
+  expect(
+    passwordButton.compareDocumentPosition(ssoButton) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+});
+
+test('a provider offering single sign-on only shows its providers and no password fields', () => {
+  const ssoOnly: LoginFlowsView = { ...passwordAndSsoFlows, password: false };
+  setup(() => Promise.resolve(ssoOnly), { loginFlows: ssoOnly });
+  expect(screen.getByRole('button', { name: 'Sign in with odoo-sso' })).toBeVisible();
+  expect(screen.queryByLabelText('Password', { selector: 'input' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'More ways to sign in' })).toBeNull();
+});
