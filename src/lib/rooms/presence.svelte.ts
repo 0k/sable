@@ -27,6 +27,14 @@ export function lastSeenMs(
   return Math.max(0, entry.lastActiveAgo + (now - entry.receivedAt));
 }
 
+/** The start of the step `msAgo` falls in, so close times compare equal, as they read. */
+export function lastSeenStepMs(msAgo: number): number {
+  const bucket = lastSeenBucket(msAgo);
+  if (bucket.kind === 'now') return 0;
+  const unit = { minutes: 60_000, hours: 3_600_000, days: 86_400_000 }[bucket.kind];
+  return bucket.count * unit;
+}
+
 export function lastSeenBucket(msAgo: number): LastSeenBucket {
   const minutes = Math.floor(msAgo / 60_000);
   if (minutes < 1) return { kind: 'now' };
