@@ -288,11 +288,13 @@
   let leaveRoomId = $state<string | null>(null);
   let inviteRoomId = $state<string | null>(null);
 
-  let directSection = $derived(pathname.startsWith('/direct'));
-  let unspacedSection = $derived(pathname.startsWith('/rooms'));
+  let directSection = $derived(navSectionKind(pathname) === 'direct');
+  let unspacedSection = $derived(navSectionKind(pathname) === 'unspaced');
 
   let activeSpace = $derived(
-    pathname.startsWith('/space') ? (findRoomByPathId(roomList.rooms, spaceId) ?? null) : null
+    navSectionKind(pathname) === 'space'
+      ? (findRoomByPathId(roomList.rooms, spaceId) ?? null)
+      : null
   );
 
   let activeSpaceId = $derived(activeSpace?.room_id ?? null);
