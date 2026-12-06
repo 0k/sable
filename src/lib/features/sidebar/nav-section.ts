@@ -1,3 +1,5 @@
+import { resolve } from '$app/paths';
+
 export type NavSectionKind = 'direct' | 'unspaced' | 'space' | 'home';
 
 export interface NavSectionLabels {
@@ -13,10 +15,11 @@ const LABELS: Record<NavSectionKind, NavSectionLabels> = {
   home: { list: 'nav.rooms', empty: 'nav.roomsUnavailable', title: 'nav.home' },
 };
 
+/** `pathname` is the page's full path, including the base path the app is served from. */
 export function navSectionKind(pathname: string): NavSectionKind {
-  if (pathname.startsWith('/direct')) return 'direct';
-  if (pathname.startsWith('/rooms')) return 'unspaced';
-  if (pathname.startsWith('/space')) return 'space';
+  if (pathname.startsWith(resolve('/(app)/direct'))) return 'direct';
+  if (pathname.startsWith(resolve('/(app)/rooms'))) return 'unspaced';
+  if (pathname.startsWith(`${resolve('/(app)').replace(/\/$/, '')}/space`)) return 'space';
 
   return 'home';
 }
