@@ -509,7 +509,7 @@
 <!-- eslint-disable @typescript-eslint/no-confusing-void-expression -- the rule
      reads every {@render} of a local snippet as a void expression -->
 <section
-  class="room-nav"
+  class="room-nav side-bar-surface"
   data-sable="room-list"
   aria-label={listLabel}
   style:--room-nav-width={width === undefined ? undefined : `${width}rem`}

@@ -39,6 +39,15 @@ afterEach(() => {
   document.documentElement.style.removeProperty('--primary-container');
 });
 
+function conversationColor(): string {
+  const probe = document.createElement('div');
+  probe.style.background = 'var(--conversation-container)';
+  document.body.append(probe);
+  const color = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return color;
+}
+
 function surfaceColor(): string {
   const probe = document.createElement('div');
   probe.style.background = 'var(--surface-container)';
@@ -70,7 +79,7 @@ test.each(['light', 'dark'])(
     await expect.element(page.getByRole('button', { name: 'Jump to unread' })).toBeVisible();
     const banner = document.querySelector('.unread-float');
     if (!(banner instanceof HTMLElement)) throw new Error('unread banner not found');
-    expect(getComputedStyle(banner).backgroundColor).toBe(surfaceColor());
+    expect(getComputedStyle(banner).backgroundColor).toBe(conversationColor());
   }
 );
 

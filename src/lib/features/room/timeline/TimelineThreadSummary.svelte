@@ -231,10 +231,10 @@
 
 <style>
   .thread-summary {
-    --stack-ring: var(--surface-container);
+    --stack-ring: var(--conversation-card);
 
-    background: var(--surface-container);
-    border: var(--border-width) solid var(--surface-container-line);
+    background: var(--conversation-card);
+    border: var(--border-width) solid transparent;
     border-radius: var(--radius);
     color: var(--surface-on-container);
     cursor: pointer;
@@ -399,10 +399,9 @@
 
   @media (any-hover: hover) and (any-pointer: fine) {
     .thread-summary:hover {
-      --stack-ring: var(--surface-container-hover);
+      --stack-ring: var(--conversation-card-hover);
 
-      background: var(--surface-container-hover);
-      border-color: var(--primary-container-line);
+      background: var(--conversation-card-hover);
     }
   }
 

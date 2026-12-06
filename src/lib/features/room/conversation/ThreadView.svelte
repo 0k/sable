@@ -379,10 +379,10 @@
 
 <style>
   .thread-view {
-    --ghost-hover: var(--surface-container-hover);
+    --ghost-hover: var(--conversation-container-hover);
     --ghost-active: var(--surface-container-active);
 
-    background: var(--surface-container);
+    background: var(--conversation-container);
     color: var(--surface-on-container);
     display: flex;
     flex: 1;
