@@ -46,13 +46,13 @@ test('persists the keyboard-adjusted room navigation width', async ({ page, app,
   await page.setViewportSize({ width: 1280, height: 900 });
   await signIn();
 
-  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '288');
+  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '18');
   await app.resizeRooms.press('ArrowRight');
-  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '368');
+  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '23');
 
   await page.reload();
 
-  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '368');
+  await expect(app.resizeRooms).toHaveAttribute('aria-valuenow', '23');
 });
 
 test('opens a desktop room from the list at latest', async ({ app, timeline, signIn }) => {

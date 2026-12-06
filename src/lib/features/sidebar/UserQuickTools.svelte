@@ -27,10 +27,12 @@
   interface Props {
     mobile?: boolean;
     compact?: boolean;
+    /** Pixels the desktop bar needs to show every tool unsqueezed, measured while it is shown. */
+    neededWidth?: number;
     onNavigate?: (href: string) => void;
   }
 
-  let { mobile = false, compact = false, onNavigate }: Props = $props();
+  let { mobile = false, compact = false, neededWidth = $bindable(0), onNavigate }: Props = $props();
   const roomList = useRoomList();
   const alertProviders = useAlertProviders();
 
@@ -91,6 +93,24 @@
     if (href === messagesHref)
       return roomListPaths.some((path) => page.url.pathname.startsWith(path));
     return page.url.pathname.startsWith(href);
+  }
+
+  function measureNeededWidth(bar: HTMLElement): () => void {
+    const measure = () => {
+      const style = getComputedStyle(bar);
+      const widths = [...bar.children]
+        .map((item) => item.getBoundingClientRect().width)
+        .filter((width) => width > 0);
+      neededWidth =
+        widths.reduce((sum, width) => sum + width, 0) +
+        Number.parseFloat(style.columnGap) * Math.max(widths.length - 1, 0) +
+        Number.parseFloat(style.paddingInlineStart) +
+        Number.parseFloat(style.paddingInlineEnd);
+    };
+    const observer = new ResizeObserver(measure);
+    for (const item of bar.children) observer.observe(item);
+    measure();
+    return () => observer.disconnect();
   }
 
   let mobileSelectedIndex = $derived.by(() => {
@@ -194,7 +214,7 @@
     <AccountSwitcher mode="compact" />
   </nav>
 {:else}
-  <nav class="desktop-tools" aria-label={i18n.t('nav.quickTools')}>
+  <nav class="desktop-tools" aria-label={i18n.t('nav.quickTools')} {@attach measureNeededWidth}>
     <AccountSwitcher mode="desktop" />
     <div class="desktop-tool-actions">
       <AlertListButton mode="desktop" />
@@ -243,11 +263,17 @@
     border-top: var(--border-width) solid var(--surface-container-line);
     box-sizing: border-box;
     color: var(--surface-on-container);
+    column-gap: var(--space-300);
     display: flex;
     flex: 0 0 calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
     justify-content: space-between;
     min-height: calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
     padding: 0 var(--space-300) var(--edge-inset-bottom);
+  }
+
+  /* Squeezed tools overlap; the sidebar moves them to the rail instead. */
+  .desktop-tools > :global(*) {
+    flex-shrink: 0;
   }
 
   .desktop-tool-actions {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { clamp } from '#lib/clamp.js';
   import { i18n } from '#lib/i18n.js';
-  import { readText, writeText } from '#lib/platform/local-json.js';
+  import { readText, removeLocalValue, writeText } from '#lib/platform/local-json.js';
   import type { RoomListItemView } from '#src/generated/protocol';
   import { onMount } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
@@ -31,6 +31,7 @@
     type SidebarFolder,
   } from '#lib/spaces/sidebar-layout.js';
   import { useSpaceSidebar } from '#lib/spaces/sidebar-layout.svelte.js';
+  import { remFromPixels } from '#lib/ui/panel-width.svelte.js';
   import ResizeHandle from '#lib/ui/primitives/ResizeHandle.svelte';
   import FolderRenameDialog from './FolderRenameDialog.svelte';
   import SidebarIconDialog, { type IconTarget } from './SidebarIconDialog.svelte';
@@ -47,13 +48,15 @@
     roomNavWidth?: number;
   }
 
-  const MIN_ROOM_NAV_WIDTH = 50;
-  const COLLAPSED_ROOM_NAV_WIDTH = 230;
-  const MAX_ROOM_NAV_WIDTH = 500;
-  const ROOM_NAV_WIDTH_STEP = 80;
-  const ROOM_NAV_STORAGE_KEY = 'sable-room-navigation-width';
+  const MIN_ROOM_NAV_WIDTH = 3.125;
+  const COLLAPSED_ROOM_NAV_WIDTH = 9.5;
+  const MAX_ROOM_NAV_WIDTH = 31.25;
+  const ROOM_NAV_WIDTH_STEP = 5;
+  const ROOM_NAV_STORAGE_KEY = 'sable-room-navigation-width-rem';
+  /** Held the width in pixels before it moved to rem. */
+  const PIXEL_ROOM_NAV_STORAGE_KEY = 'sable-room-navigation-width';
 
-  let { mobile = false, onNavigate, roomNavWidth = $bindable(288) }: Props = $props();
+  let { mobile = false, onNavigate, roomNavWidth = $bindable(18) }: Props = $props();
   const core = useCoreClient();
   const roomList = useRoomList();
   const call = useCallSession();
@@ -78,6 +81,11 @@
   let iconTarget = $state.raw<IconTarget | null>(null);
   let knownSpaceIds = $state.raw<string[]>([]);
   let collapsed = $derived(roomNavWidth < COLLAPSED_ROOM_NAV_WIDTH);
+  let navigationWidth = $state(0);
+  let quickToolsWidth = $state(0);
+  let quickToolsInRail = $derived(
+    collapsed || (navigationWidth > 0 && quickToolsWidth > navigationWidth)
+  );
   let joinedSpaces = $derived(roomList.rooms.filter(isActiveSpace));
   let orphanSpaces = $derived.by(() => {
     const childSpaceIds = new Set(
@@ -178,8 +186,16 @@
   });
 
   onMount(() => {
-    const storedWidth = Number.parseInt(readText(ROOM_NAV_STORAGE_KEY) ?? '', 10);
-    if (Number.isFinite(storedWidth)) roomNavWidth = clampRoomNavWidth(storedWidth);
+    const storedWidth = Number.parseFloat(readText(ROOM_NAV_STORAGE_KEY) ?? '');
+    if (Number.isFinite(storedWidth)) {
+      roomNavWidth = clampRoomNavWidth(storedWidth);
+      return;
+    }
+    const storedPixels = Number.parseInt(readText(PIXEL_ROOM_NAV_STORAGE_KEY) ?? '', 10);
+    if (!Number.isFinite(storedPixels)) return;
+    roomNavWidth = clampRoomNavWidth(remFromPixels(storedPixels));
+    persistRoomNavWidth();
+    removeLocalValue(PIXEL_ROOM_NAV_STORAGE_KEY);
   });
 
   function clampRoomNavWidth(width: number) {
@@ -321,7 +337,11 @@
       <UserQuickTools mobile {onNavigate} />
     </nav>
   {:else}
-    <nav class="desktop-navigation" aria-label={i18n.t('nav.primary')}>
+    <nav
+      class="desktop-navigation"
+      aria-label={i18n.t('nav.primary')}
+      bind:clientWidth={navigationWidth}
+    >
       <div class="desktop-navigation-main">
         <NavigationRail
           {pathname}
@@ -334,7 +354,7 @@
           {directRooms}
           {directUnread}
           unreadFor={roomList.badgeUnreadFor}
-          compact={collapsed}
+          compact={quickToolsInRail}
           {...railProps}
         />
         <RoomNav
@@ -354,8 +374,8 @@
         {/if}
       </div>
       {@render callBar()}
-      {#if !collapsed}
-        <UserQuickTools />
+      {#if !quickToolsInRail}
+        <UserQuickTools bind:neededWidth={quickToolsWidth} />
       {/if}
       <ResizeHandle
         value={roomNavWidth}
@@ -364,6 +384,7 @@
         label={i18n.t('nav.resizeRooms')}
         grow="right"
         step={ROOM_NAV_WIDTH_STEP}
+        fromPixels={remFromPixels}
         onResize={(next) => (roomNavWidth = clampRoomNavWidth(next))}
         onCommit={persistRoomNavWidth}
       />
