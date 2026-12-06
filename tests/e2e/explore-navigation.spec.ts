@@ -12,10 +12,9 @@ test('opens a joined room from Explore spaces when Home is disabled', async ({
   await admin.sendMessage(scratchRoom.roomId, 'Visible after explore');
   await app.openRooms();
 
-  const explore = app.primaryNavigation.getByRole('link', { name: en.nav.exploreRoomsAndSpaces });
-  await explore.click();
+  await app.primaryNavigation.getByRole('button', { name: en.nav.newMenu }).click();
+  await page.getByRole('menuitem', { name: en.nav.exploreRoomsAndSpaces }).click();
   await expect(page).toHaveURL(/\/explore$/);
-  await expect(explore).toHaveAttribute('aria-current', 'page');
   await app.primaryNavigation.getByRole('treeitem', { name: scratchRoom.name }).click();
 
   await expect(page).toHaveURL(new RegExp(`/rooms/${encodeURIComponent(scratchRoom.roomId)}$`));
