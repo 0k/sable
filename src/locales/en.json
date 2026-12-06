@@ -1387,6 +1387,7 @@
     "memberSort": "Sort members",
     "memberSortNewest": "Newest",
     "memberSortOldest": "Oldest",
+    "memberSortLastSeen": "Last seen",
     "memberFilter": "Filter members",
     "memberFilterJoined": "Joined",
     "memberFilterInvited": "Invited",

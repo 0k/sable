@@ -279,7 +279,7 @@ accepts the same settings except those marked deployment only.
 - `hour24Clock`: `true` or `false`. Default `false`. Read by older versions; use `clockFormat`.
 - `weekStart`: One of `sunday`, `monday`, `saturday`. Default `sunday`. Read by older versions; use `weekStartDay`.
 - `doubleTapReaction`: Text. Default `❤️`.
-- `memberSort`: One of `name-asc`, `name-desc`, `newest`, `oldest`. Default `name-asc`.
+- `memberSort`: One of `name-asc`, `name-desc`, `newest`, `oldest`, `last-seen`. Default `name-asc`.
 - `roomSort`: One of `recent`, `unread-first`, `name-asc`, `name-desc`. Default `recent`.
 - `directSort`: One of `recent`, `unread-first`, `name-asc`, `name-desc`. Default `recent`.
 - `spaceSort`: One of `canonical`, `recent`, `unread-first`, `name-asc`, `name-desc`. Default `canonical`.
