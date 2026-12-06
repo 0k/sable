@@ -218,7 +218,7 @@
   @media (hover: hover) and (pointer: fine) {
     .message:hover {
       backdrop-filter: var(--message-hover-backdrop, none);
-      background-color: var(--message-hover-container, var(--surface-container-hover));
+      background-color: var(--message-hover-container, var(--conversation-container-hover));
     }
 
     .message:hover :global(.message-actions) {
