@@ -1233,14 +1233,13 @@
   .room-list {
     display: grid;
     min-width: 0;
-    padding: 0 var(--space-200) var(--space-200);
+    padding: 0 0 var(--space-200);
     -webkit-touch-callout: none;
     user-select: none;
   }
 
   .room-row-wrap {
     align-items: center;
-    border-radius: var(--radius);
     display: flex;
     min-width: 0;
     position: relative;
@@ -1366,7 +1365,6 @@
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: var(--radius);
     color: inherit;
     cursor: pointer;
     display: flex;
@@ -1494,7 +1492,6 @@
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: var(--radius);
     color: inherit;
     cursor: pointer;
     display: flex;
