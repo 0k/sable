@@ -867,3 +867,13 @@ test('the browser names a hovered follow-up message by its sender and text', asy
     .find((node) => node.role?.value === 'article');
   expect(article?.name?.value).toMatch(/^Bob Message from Bob /);
 });
+
+for (const layout of ['modern', 'compact'] as const) {
+  test(`the sender name heading a message is bold in the ${layout} layout`, async () => {
+    await mountItem(message('bold-name', '@alice:example.test', 'Alice'), layout);
+
+    await expect.poll(() => document.querySelector('.sender-identity-name')).not.toBeNull();
+    const name = document.querySelector('.sender-identity-name') as HTMLElement;
+    expect(getComputedStyle(name).fontWeight).toBe('700');
+  });
+}
