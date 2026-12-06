@@ -102,58 +102,62 @@
     </div>
   {/if}
   <header class={['room-nav-header', { collapsed, 'on-banner': bannerShown }]}>
-    <h2 aria-label={collapsed ? title : undefined}>
-      {#if collapsed}
-        <ActionMenu label={i18n.t('nav.listOptions')} side="right" align="start">
-          {#snippet trigger({ props: menuProps })}
-            <Tooltip label={i18n.t('nav.listOptions')} side="right">
-              {#snippet trigger({ props })}
-                <button
-                  {...mergeProps(props, menuProps)}
-                  type="button"
-                  class="room-nav-badge selection-open"
-                  aria-label={i18n.t('nav.listOptions')}
-                >
-                  {#if activeSpace}
-                    <Avatar
-                      id={activeSpace.room_id}
-                      src={activeSpace.display_avatar_url}
-                      name={title}
-                      size="small"
-                    />
-                  {:else}
-                    <TitleIcon />
-                  {/if}
-                </button>
-              {/snippet}
-            </Tooltip>
-          {/snippet}
-          {@render menuItems()}
-        </ActionMenu>
-      {:else if titleHref}
-        <!-- eslint-disable svelte/no-navigation-without-resolve -- the caller passes a resolved href -->
-        <a
-          class="title-link"
-          href={titleHref}
-          draggable="false"
-          onclick={() => onNavigate?.(titleHref)}>{title}</a
+    <div class="title-row">
+      <h2 aria-label={collapsed ? title : undefined}>
+        {#if collapsed}
+          <ActionMenu label={i18n.t('nav.listOptions')} side="right" align="start">
+            {#snippet trigger({ props: menuProps })}
+              <Tooltip label={i18n.t('nav.listOptions')} side="right">
+                {#snippet trigger({ props })}
+                  <button
+                    {...mergeProps(props, menuProps)}
+                    type="button"
+                    class="room-nav-badge selection-open"
+                    aria-label={i18n.t('nav.listOptions')}
+                  >
+                    {#if activeSpace}
+                      <Avatar
+                        id={activeSpace.room_id}
+                        src={activeSpace.display_avatar_url}
+                        name={title}
+                        size="small"
+                      />
+                    {:else}
+                      <TitleIcon />
+                    {/if}
+                  </button>
+                {/snippet}
+              </Tooltip>
+            {/snippet}
+            {@render menuItems()}
+          </ActionMenu>
+        {:else}
+          {#if titleHref}
+            <!-- eslint-disable svelte/no-navigation-without-resolve -- the caller passes a resolved href -->
+            <a
+              class="title-text title-link"
+              href={titleHref}
+              draggable="false"
+              onclick={() => onNavigate?.(titleHref)}>{title}</a
+            >
+            <!-- eslint-enable svelte/no-navigation-without-resolve -->
+          {:else}
+            <span class="title-text">{title}</span>
+          {/if}
+        {/if}
+      </h2>
+      {#if !collapsed && activeSpace && activeSpace.join_rule !== 'public'}
+        <span
+          class="title-lock"
+          role="img"
+          aria-label={i18n.t(`room.joinRule.${activeSpace.join_rule}`)}
         >
-        <!-- eslint-enable svelte/no-navigation-without-resolve -->
-      {:else}
-        {title}
+          <LockSimpleIcon />
+        </span>
       {/if}
-    </h2>
+    </div>
     {#if !collapsed}
       <div class="room-nav-header-actions">
-        {#if activeSpace && activeSpace.join_rule !== 'public'}
-          <span
-            class="title-lock"
-            role="img"
-            aria-label={i18n.t(`room.joinRule.${activeSpace.join_rule}`)}
-          >
-            <LockSimpleIcon />
-          </span>
-        {/if}
         {@render actions?.()}
         <ActionMenu label={i18n.t('nav.listOptions')}>
           {#snippet trigger({ props })}
@@ -243,10 +247,23 @@
     gap: var(--space-100);
   }
 
+  /* The lock sits beside the heading, not in it, so the heading names only the list. */
+  .title-row {
+    align-items: center;
+    display: flex;
+    gap: var(--space-100);
+    min-width: 0;
+  }
+
   h2 {
+    display: flex;
     font-size: var(--font-size-heading);
     line-height: var(--line-height-heading);
     margin: 0;
+    min-width: 0;
+  }
+
+  .title-text {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -291,8 +308,8 @@
   }
 
   .title-lock :global(svg) {
-    height: var(--size-x200);
-    width: var(--size-x200);
+    height: 0.875rem;
+    width: 0.875rem;
   }
 
   .room-nav-header.collapsed {

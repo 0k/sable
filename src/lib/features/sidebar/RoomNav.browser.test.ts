@@ -375,3 +375,32 @@ test('a room list longer than its column fades out at the bottom', async () => {
     .poll(() => document.querySelector('.room-nav-content')?.getAttribute('data-scroll-more'))
     .toBe('bottom');
 });
+
+test('the list header offers new and search as icon buttons with tooltips, not as rows', async () => {
+  const screen = await mountNav({ width: 18 });
+  const header = document.querySelector('.room-nav-header-actions') as HTMLElement;
+  await expect.element(screen.getByRole('link', { name: 'Message search' })).toBeVisible();
+
+  expect(document.querySelector('.room-nav-actions')).toBeNull();
+  expect(header.contains(screen.getByRole('button', { name: 'New…' }).element())).toBe(true);
+  await userEvent.hover(screen.getByRole('link', { name: 'Message search' }));
+  await expect.poll(() => document.querySelector('.tooltip')?.textContent).toBe('Message search');
+});
+
+test('a space header links its name to the lobby, with a small lock right after it', async () => {
+  roomsFixture.rooms = [
+    room({ room_id: '!root:example.org', name: 'Root', room_kind: 'space', join_rule: 'invite' }),
+  ];
+  visit('/space/!root%3Aexample.org', { spaceId: '!root:example.org' });
+  const screen = await mountNav({ width: 18 });
+  const title = screen.getByRole('link', { name: 'Root' });
+  await expect.element(title).toBeVisible();
+  const lock = document.querySelector('.room-nav-header .title-lock svg') as SVGElement;
+  await expect.element(screen.getByRole('heading', { name: 'Root', exact: true })).toBeVisible();
+
+  expect(title.element().getAttribute('href')).toMatch(/\/lobby$/);
+  expect(lock.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    title.element().getBoundingClientRect().right
+  );
+  expect(lock.getBoundingClientRect().width).toBe(14);
+});
