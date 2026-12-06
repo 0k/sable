@@ -1,7 +1,7 @@
 import type { RoomPermissionsView } from '#src/generated/protocol';
 // @vitest-environment happy-dom
 
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
@@ -509,4 +509,53 @@ test('a section totals its notifying rooms in green', async () => {
   expect(within(rooms).getByText('4').closest('.unread-badge')).toHaveClass(
     'unread-badge-highlight'
   );
+});
+
+async function renderDesktopSidebar(): Promise<HTMLElement> {
+  await startRoomList(fixtureCore([]).client);
+  render(SidebarNav);
+  await tick();
+  return screen.getByRole('slider', { name: 'nav.resizeRooms' });
+}
+
+function roomNavWidth(): string | undefined {
+  return document
+    .querySelector<HTMLElement>('.room-nav')
+    ?.style.getPropertyValue('--room-nav-width');
+}
+
+test('the room list narrows down to 9.5rem before collapsing to icons', async () => {
+  const handle = await renderDesktopSidebar();
+
+  await fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+  expect(handle).toHaveAttribute('aria-valuenow', '13');
+  await fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+  expect(handle).toHaveAttribute('aria-valuenow', '9.5');
+  expect(roomNavWidth()).toBe('9.5rem');
+
+  await fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+  expect(handle).toHaveAttribute('aria-valuenow', '3.125');
+  expect(roomNavWidth()).toBe('3.125rem');
+});
+
+test.each([
+  ['6', '3.125'],
+  ['7', '9.5'],
+  ['9.5', '9.5'],
+])('a stored room list width of %srem opens at %srem', async (stored, shown) => {
+  localStorage.setItem('sable-room-navigation-width-rem', stored);
+
+  const handle = await renderDesktopSidebar();
+
+  expect(handle).toHaveAttribute('aria-valuenow', shown);
+});
+
+test('a room list width stored in pixels is kept, converted to rem', async () => {
+  localStorage.setItem('sable-room-navigation-width', '160');
+
+  const handle = await renderDesktopSidebar();
+
+  expect(handle).toHaveAttribute('aria-valuenow', '10');
+  expect(localStorage.getItem('sable-room-navigation-width-rem')).toBe('10');
+  expect(localStorage.getItem('sable-room-navigation-width')).toBeNull();
 });

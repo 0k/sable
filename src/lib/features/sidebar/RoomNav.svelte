@@ -541,7 +541,7 @@
 <section
   class="room-nav"
   aria-label={listLabel}
-  style:--room-nav-width={width === undefined ? undefined : String(width) + 'px'}
+  style:--room-nav-width={width === undefined ? undefined : `${width}rem`}
 >
   <RoomNavHeader
     {activeSpace}

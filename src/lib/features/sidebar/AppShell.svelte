@@ -11,14 +11,14 @@
   }
 
   let { children }: Props = $props();
-  let roomNavWidth = $state(288);
+  let roomNavWidth = $state(18);
   const appLayout = new AppLayout();
 
   const alertProviders = ALERT_MODULES.map((component) => component.priorityProvider());
   provideAlertProviders(alertProviders);
 </script>
 
-<div class="app-shell" style:--room-nav-width={String(roomNavWidth) + 'px'}>
+<div class="app-shell" style:--room-nav-width={`${roomNavWidth}rem`}>
   {#if appLayout.current}
     <div class="desktop-navigation">
       <SidebarNav bind:roomNavWidth />

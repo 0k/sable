@@ -98,7 +98,7 @@ test('collapsed room rows keep their unread badges inside the row', async () => 
     room({ room_id: '!b:example.org', name: 'Random', unread: 12, notifying: 12 }),
     room({ room_id: '!c:example.org', name: 'Elsewhere', unread: 120, notifying: 120 }),
   ];
-  await mountNav({ collapsed: true, width: 50 });
+  await mountNav({ collapsed: true, width: 3.125 });
 
   await expect
     .poll(() => document.querySelectorAll('.room-list.collapsed .room-row .unread-badge').length)
@@ -116,7 +116,7 @@ test('collapsed room rows keep their unread badges inside the row', async () => 
 
 test('hovering a collapsed room keeps its avatar inside the row', async () => {
   roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
-  await mountNav({ collapsed: true, width: 50 });
+  await mountNav({ collapsed: true, width: 3.125 });
 
   await expect
     .poll(() => document.querySelector('.room-list.collapsed .room-row .avatar-root'))
