@@ -231,7 +231,7 @@
   .room-nav-actions {
     display: grid;
     gap: var(--space-100);
-    padding: var(--space-100) var(--space-200) var(--space-200);
+    padding: var(--space-100) 0 var(--space-200);
   }
 
   :global(.room-nav-top:has(.room-banner) + .room-nav-content) .room-nav-actions {
@@ -262,7 +262,6 @@
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: var(--radius);
     color: inherit;
     cursor: pointer;
     display: flex;
