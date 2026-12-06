@@ -127,7 +127,7 @@
     <button
       {...props}
       type="button"
-      class="quick-tool {toolClass} nav-tab nav-tab-outlined selection-layer"
+      class="quick-tool {toolClass} nav-tab selection-layer"
       aria-label={i18n.t('shortcuts.paletteTitle')}
       onclick={() => (paletteState.open = true)}
     >
@@ -182,7 +182,7 @@
 {:else if compact}
   <nav class="compact-tools" aria-label={i18n.t('nav.quickTools')}>
     <AlertListButton mode="compact" />
-    {@render roomSwitcher('compact-tool nav-tab-side', 'right')}
+    {@render roomSwitcher('compact-tool nav-tab-side nav-tab-outlined', 'right')}
     {#each desktopTools as item (item.href)}
       {@const toolActive = isToolActive(item.href)}
       {#snippet trigger({ props }: { props: Record<string, unknown> })}
@@ -218,15 +218,14 @@
     <AccountSwitcher mode="desktop" />
     <div class="desktop-tool-actions">
       <AlertListButton mode="desktop" />
-      {@render roomSwitcher('desktop-tool nav-tab-bottom', 'top')}
+      {@render roomSwitcher('desktop-tool', 'top')}
       {#each desktopTools as item (item.href)}
         {@const toolActive = isToolActive(item.href)}
         {#snippet trigger({ props }: { props: Record<string, unknown> })}
           <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
           <a
             {...props}
-            class="quick-tool desktop-tool nav-tab nav-tab-bottom
-            nav-tab-outlined selection-current selection-layer"
+            class="quick-tool desktop-tool nav-tab selection-current selection-layer"
             href={item.href}
             onclick={(event) => {
               activateTool(event, item.href);
@@ -263,12 +262,17 @@
     border-top: var(--border-width) solid var(--surface-container-line);
     box-sizing: border-box;
     color: var(--surface-on-container);
-    column-gap: var(--space-300);
+    column-gap: var(--space-100);
     display: flex;
     flex: 0 0 calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
     justify-content: space-between;
     min-height: calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
-    padding: 0 var(--space-300) var(--edge-inset-bottom);
+    padding: 0 var(--space-200) var(--edge-inset-bottom);
+  }
+
+  .desktop-tools :global(.desktop-tool) {
+    height: var(--control-height-300);
+    width: var(--control-height-300);
   }
 
   /* Squeezed tools overlap; the sidebar moves them to the rail instead. */
@@ -278,7 +282,7 @@
 
   .desktop-tool-actions {
     display: flex;
-    gap: var(--space-300);
+    gap: var(--space-150);
   }
 
   .compact-tools {

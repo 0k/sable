@@ -1232,7 +1232,7 @@
     outline-offset: var(--focus-ring-offset);
   }
 
-  :global(.sidebar-popover) {
+  :global(.sidebar-popover[data-side='right']) {
     margin-bottom: var(--space-200);
   }
 </style>
