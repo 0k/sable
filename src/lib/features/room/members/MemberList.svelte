@@ -3,12 +3,13 @@
 
   import { useCoreClient } from '#lib/core/context.js';
   import { currentLocale, i18n } from '#lib/i18n.js';
-  import { usePresenceStore } from '#lib/rooms/presence.svelte.js';
+  import { lastSeenMs, lastSeenStepMs, usePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { whenVisible } from '#lib/ui/when-visible.js';
   import { roleColorOnDark, roleColorOnLight } from '#lib/ui/primitives/readable-color.js';
   import CategoryCaret from '#lib/ui/primitives/CategoryCaret.svelte';
   import '#lib/ui/primitives/group-heading.css';
+  import { untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
 
   import MemberIdentityRow from './MemberIdentityRow.svelte';
@@ -92,8 +93,31 @@
     return matching.filter((member) => memberName(member).toLocaleLowerCase().includes(query));
   });
   let groups = $derived(
-    groupMembers(searched, sort, connected, alwaysListedFrom ?? DEFAULT_ALWAYS_LISTED_FROM)
+    groupMembers(
+      searched,
+      sort,
+      connected,
+      alwaysListedFrom ?? DEFAULT_ALWAYS_LISTED_FROM,
+      lastSeen(Date.now())
+    )
   );
+
+  function lastSeen(now: number): (userId: string) => number | null {
+    return (userId) => {
+      const entry = presenceStore.peek(userId);
+      const ago = entry ? lastSeenMs(entry, now) : null;
+      return ago === null ? null : lastSeenStepMs(ago);
+    };
+  }
+
+  // Sorting by last seen needs everyone's presence, not only the rows shown so far.
+  $effect(() => {
+    if (sort !== 'last-seen') return;
+    const userIds = joined.map((member) => member.user_id);
+    untrack(() => {
+      for (const userId of userIds) presenceStore.get(userId);
+    });
+  });
   let busy = $derived(powerTags === null || (filter === 'join' ? loading : fetching));
   let previewKey = $derived(
     JSON.stringify([
