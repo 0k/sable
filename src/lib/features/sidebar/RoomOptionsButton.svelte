@@ -11,6 +11,10 @@
   }
 
   let { open, label = i18n.t('room.menuLabel'), onToggle }: Props = $props();
+
+  /* The menu may dismiss itself on the pointerdown of this very press, before the click:
+     a press that started on an open menu only closes it. */
+  let pressedOpen = false;
 </script>
 
 <IconButton
@@ -23,7 +27,13 @@
   aria-haspopup="menu"
   aria-expanded={open}
   data-state={open ? 'open' : 'closed'}
+  onpointerdown={() => {
+    pressedOpen = open;
+  }}
   onclick={(event) => {
+    const wasOpen = pressedOpen;
+    pressedOpen = false;
+    if (wasOpen && !open) return;
     onToggle(event.currentTarget);
   }}
 >
