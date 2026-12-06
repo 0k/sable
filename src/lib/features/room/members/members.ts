@@ -30,10 +30,12 @@ export function senderDisplayColors(
 ): SenderDisplayColors {
   const override = profileOverrides.colors(userId);
   if (override === null) {
-    const nameColor = isOwn ? 'var(--surface-on-container)' : senderColor(userId);
+    const nameColor =
+      isOwn || !preferences.colorNames ? 'var(--surface-on-container)' : senderColor(userId);
     return { nameColor, nameColorLight: null, nameColorDark: null, tinted: false };
   }
   const personaTint = personaWithColor(persona);
+  const shownRoleColor = preferences.colorNames ? roleColor : null;
   const colored = isOwn || preferences.renderProfileColors ? profile : null;
   const nameColorLight =
     override?.light ??
@@ -42,7 +44,7 @@ export function senderDisplayColors(
     room?.colorOnLight ??
     colored?.name_color_light ??
     colored?.name_color_dark ??
-    roleColorOnLight(roleColor);
+    roleColorOnLight(shownRoleColor);
   const nameColorDark =
     override?.dark ??
     override?.light ??
@@ -50,9 +52,10 @@ export function senderDisplayColors(
     room?.colorOnDark ??
     colored?.name_color_dark ??
     colored?.name_color_light ??
-    roleColorOnDark(roleColor);
+    roleColorOnDark(shownRoleColor);
   const tinted = nameColorLight !== null || nameColorDark !== null;
-  const nameColor = isOwn ? 'var(--surface-on-container)' : senderColor(userId);
+  const nameColor =
+    isOwn || !preferences.colorNames ? 'var(--surface-on-container)' : senderColor(userId);
 
   return {
     nameColor,

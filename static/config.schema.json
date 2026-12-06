@@ -448,6 +448,11 @@
           "type": "boolean",
           "default": false
         },
+        "colorNames": {
+          "title": "Colour names",
+          "type": "boolean",
+          "default": true
+        },
         "reducedMotion": {
           "title": "Reduce motion",
           "type": "boolean"
@@ -2257,6 +2262,11 @@
           "title": "Colour names in mentions and typing",
           "type": "boolean",
           "default": false
+        },
+        "colorNames": {
+          "title": "Colour names",
+          "type": "boolean",
+          "default": true
         },
         "reducedMotion": {
           "title": "Reduce motion",

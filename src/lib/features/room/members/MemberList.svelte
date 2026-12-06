@@ -161,10 +161,11 @@
   <div class="member-groups" aria-busy={busy}>
     {#each shown as group (group.key)}
       {const tag = $derived(group.tag)}
+      {const roleColor = $derived(preferences.colorNames ? tag.color : null)}
       <h3
-        class={['group-label', { tinted: tag.color }]}
-        style:--name-color-on-light={roleColorOnLight(tag.color)}
-        style:--name-color-on-dark={roleColorOnDark(tag.color)}
+        class={['group-label', { tinted: roleColor }]}
+        style:--name-color-on-light={roleColorOnLight(roleColor)}
+        style:--name-color-on-dark={roleColorOnDark(roleColor)}
       >
         {#if tag.icon}<RoleTagIcon icon={tag.icon} class="group-icon" />{/if}{tag.name}
       </h3>
