@@ -241,6 +241,11 @@
           "type": "boolean",
           "default": true
         },
+        "colorNames": {
+          "title": "Colour names",
+          "type": "boolean",
+          "default": false
+        },
         "reducedMotion": {
           "title": "Reduce motion",
           "type": "boolean"
@@ -1174,6 +1179,11 @@
           "title": "Show profile name colours",
           "type": "boolean",
           "default": true
+        },
+        "colorNames": {
+          "title": "Colour names",
+          "type": "boolean",
+          "default": false
         },
         "reducedMotion": {
           "title": "Reduce motion",

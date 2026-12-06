@@ -671,13 +671,13 @@
       : (overrideColors?.light ??
         cosmetics?.colorOnLight ??
         profileColors?.name_color_light ??
-        roleColorOnLight(roleTag?.color))}
+        roleColorOnLight(preferences.colorNames ? roleTag?.color : null))}
     nameColorDark={overrideColors === null
       ? null
       : (overrideColors?.dark ??
         cosmetics?.colorOnDark ??
         profileColors?.name_color_dark ??
-        roleColorOnDark(roleTag?.color))}
+        roleColorOnDark(preferences.colorNames ? roleTag?.color : null))}
     meta={profileLoading || hasMeta ? metaRow : undefined}
     below={profileBelow}
     pronouns={pronounRow}

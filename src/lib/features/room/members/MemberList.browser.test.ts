@@ -76,3 +76,21 @@ test('member names have the weight of room names', async () => {
 
   expect(getComputedStyle(name).fontWeight).toBe('400');
 });
+
+test('a role group label keeps the text colour unless names are coloured', async () => {
+  online.add('@alice:example.org');
+  online.add('@bob:example.org');
+  await page.viewport(400, 600);
+  await render(MemberList, {
+    members: [{ ...member('Alice'), power_level: 100 }, member('Bob')],
+    powerTags: { 100: { name: 'Admin', color: '#0088ff', icon: null } },
+    loading: false,
+    search: '',
+    filter: 'join',
+    onMemberProfile: () => {},
+  });
+  await expect.poll(() => document.querySelectorAll('.group-label').length).toBe(2);
+  const [admin, members] = [...document.querySelectorAll<HTMLElement>('.group-label')];
+
+  expect(getComputedStyle(admin).color).toBe(getComputedStyle(members).color);
+});
