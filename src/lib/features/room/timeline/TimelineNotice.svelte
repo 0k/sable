@@ -433,7 +433,7 @@
     display: flex;
     font-size: var(--font-size-small);
     gap: var(--space-300);
-    padding: var(--space-300) 0;
+    padding: var(--space-100) 0;
     text-align: center;
   }
 
