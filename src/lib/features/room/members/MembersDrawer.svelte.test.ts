@@ -52,6 +52,7 @@ afterEach(() => {
   localStorage.clear();
   setPreference('memberSort', 'name-asc');
   setPreference('groupMembersByPresence', true);
+  setPreference('colorNames', false);
   globalThis.IntersectionObserver = observerBackup;
 });
 
@@ -231,6 +232,7 @@ test.each([
   { level: 50, name: 'Sentinel', icon: '🛡️' },
   { level: FOUNDER_POWER_LEVEL, name: 'Founder', icon: '👑' },
 ])('shows saved $name flair in the member list', async ({ level, name, icon }) => {
+  setPreference('colorNames', true);
   renderDrawer({
     members: [member('Amy', level)],
     powerTags: { [level]: { name, color: '#ff0000', icon } },
@@ -243,6 +245,7 @@ test.each([
 });
 
 test('tints a role heading with its colour corrected for each theme', async () => {
+  setPreference('colorNames', true);
   renderDrawer({ members: [member('Amy', FOUNDER_POWER_LEVEL)], powerTags: {} });
   await tick();
 
@@ -253,6 +256,7 @@ test('tints a role heading with its colour corrected for each theme', async () =
 });
 
 test('keeps a role heading legible when the name colour correction is off', async () => {
+  setPreference('colorNames', true);
   const before = preferences.nameColorCorrection;
   try {
     preferences.nameColorCorrection = 'off';

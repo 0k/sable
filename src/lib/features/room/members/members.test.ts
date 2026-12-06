@@ -13,6 +13,7 @@ import {
 import type { MemberView, PerMessageProfileView, ProfileView } from '#src/generated/protocol';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { nameColorOnDark, nameColorOnLight } from '#lib/ui/primitives/readable-color.js';
+import { senderColor } from '../timeline/timeline-format';
 
 const members = [
   { user_id: '@kris:example.org', display_name: 'Kris', avatar_url: 'mxc://a' },
@@ -76,6 +77,7 @@ test('hiding profile colours lets the role colour show, except on your own name'
     name_color_dark: '#9fd07c',
   } as ProfileView;
   try {
+    setPreference('colorNames', true);
     setPreference('renderProfileColors', false);
     expect(senderDisplayColors('@bob:example.org', profile, null, false, null, '#0088ff')).toEqual(
       expect.objectContaining({
@@ -93,6 +95,31 @@ test('hiding profile colours lets the role colour show, except on your own name'
     );
   } finally {
     setPreference('renderProfileColors', true);
+    setPreference('colorNames', false);
+  }
+});
+
+test('names use the text colour, with no per-person or role colour, unless names are coloured', () => {
+  const plain = {
+    nameColor: 'var(--surface-on-container)',
+    nameColorLight: null,
+    nameColorDark: null,
+    tinted: false,
+  };
+  try {
+    expect(senderDisplayColors('@bob:example.org', null, null, false, null, '#0088ff')).toEqual(
+      plain
+    );
+
+    setPreference('colorNames', true);
+    expect(senderDisplayColors('@bob:example.org', null, null, false, null, '#0088ff')).toEqual({
+      nameColor: senderColor('@bob:example.org'),
+      nameColorLight: nameColorOnLight('#0088ff'),
+      nameColorDark: nameColorOnDark('#0088ff'),
+      tinted: true,
+    });
+  } finally {
+    setPreference('colorNames', false);
   }
 });
 

@@ -36,6 +36,7 @@ vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 const afterOverlayPops = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 afterEach(() => {
   afterOverlayPops.mockImplementation(() => Promise.resolve());
+  setPreference('colorNames', false);
 });
 vi.mock('#lib/platform/overlay-back.svelte.js', async (original) => ({
   ...(await original<typeof import('#lib/platform/overlay-back.svelte.js')>()),
@@ -72,7 +73,7 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   return { ...actual, usePresenceStore: () => ({ get: () => null, peek: () => null }) };
 });
 
-import { preferences } from '#lib/settings/preferences.svelte.js';
+import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
 
 import MentionProfileCard from './MentionProfileCard.svelte';
 import MemberIdentityRow from './MemberIdentityRow.svelte';
@@ -255,6 +256,7 @@ test.each(['New Alice', null])(
 );
 
 test('uses the room role name, emoji and colour when the profile has no name colour', async () => {
+  setPreference('colorNames', true);
   render(MentionProfileCard, {
     props: {
       userId: '@alice:example.org',

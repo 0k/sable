@@ -62,6 +62,11 @@ for (const theme of ['light', 'dark'] as const) {
   }) => {
     await installRoomCore('ready');
     await installTheme(page, theme);
+    // Name colours only show when names are coloured.
+    await page.addInitScript(() => {
+      const stored = JSON.parse(localStorage.getItem('sable-preferences') ?? '{}') as object;
+      localStorage.setItem('sable-preferences', JSON.stringify({ ...stored, colorNames: true }));
+    });
     // A role colour outranks the theme's name colours, so Alice must have none.
     await page.addInitScript(() => {
       window.__e2eMembers = [

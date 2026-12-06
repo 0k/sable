@@ -62,6 +62,7 @@ export function resetTimelineItemTest(): void {
   setPreference('showPronouns', true);
   setPreference('showRoleTooltip', false);
   setPreference('showPronounPills', true);
+  setPreference('colorNames', false);
   core.userProfile.mockReset();
   core.userProfile.mockRejectedValue(new Error('profile unavailable'));
 }

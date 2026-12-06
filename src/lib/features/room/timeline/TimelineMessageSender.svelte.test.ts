@@ -67,6 +67,7 @@ test('shows the role name on hover only when the setting is on', async () => {
 });
 
 test('displays saved founder flair on a message', async () => {
+  setPreference('colorNames', true);
   core.userProfile.mockResolvedValue({ name_color_light: null, name_color_dark: null });
   const tags = {
     [FOUNDER_POWER_LEVEL]: { name: 'Founder', color: '#c04040', icon: '👑' },

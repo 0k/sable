@@ -52,6 +52,7 @@ afterEach(() => {
 
 test('places a connected reply preview above the sender header', async () => {
   setPreference('replyPreviewStyle', 'connected');
+  setPreference('colorNames', true);
   const onJumpToEvent = vi.fn();
   render(TimelineItemHarness, {
     props: {
@@ -534,6 +535,7 @@ test('exposes the default sender colour on the whole message for themes', async 
 });
 
 test('falls back to the role colour when the sender profile has none', async () => {
+  setPreference('colorNames', true);
   core.userProfile.mockResolvedValue({ name_color_light: null, name_color_dark: null });
   render(TimelineItemHarness, {
     props: {
