@@ -464,6 +464,7 @@ html {
   --opacity-p500: 1;
   --opacity-p400: 0.9;
   --opacity-p300: 0.75;
+  --opacity-p200: 0.6;
   --opacity-placeholder: 0.5;
   --opacity-secondary: 0.65;
   --opacity-disabled: 0.38;
@@ -750,6 +751,7 @@ code {
   --border-width: var(--border-width-500);
   --focus-ring-width: var(--border-width-700);
   --link-decoration: underline;
+  --opacity-p200: 1;
   --opacity-p300: 1;
   --opacity-p400: 1;
   --opacity-disabled: 0.6;
