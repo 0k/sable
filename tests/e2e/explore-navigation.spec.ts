@@ -15,10 +15,9 @@ test('opens a joined room from Explore spaces when Home is disabled', async ({
   });
   await app.openRooms();
 
-  const explore = app.primaryNavigation.getByRole('link', { name: en.nav.exploreRoomsAndSpaces });
-  await explore.click();
+  await app.primaryNavigation.getByRole('button', { name: en.nav.newMenu }).click();
+  await page.getByRole('menuitem', { name: en.nav.exploreRoomsAndSpaces }).click();
   await expect(page).toHaveURL(/\/explore$/);
-  await expect(explore).toHaveAttribute('aria-current', 'page');
   await app.primaryNavigation.getByRole('treeitem', { name: /^General\b/ }).click();
 
   await expect(page).toHaveURL(/\/rooms\/!room%3Aexample.test$/);
