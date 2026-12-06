@@ -59,7 +59,7 @@
   import GroupAvatar from './GroupAvatar.svelte';
   import BridgeBadge from './BridgeBadge.svelte';
   import CallParticipantList from './CallParticipantList.svelte';
-  import CategoryCaret from './CategoryCaret.svelte';
+  import CategoryCaret from '#lib/ui/primitives/CategoryCaret.svelte';
   import ReplacedRooms from './ReplacedRooms.svelte';
   import RoomInvites from './RoomInvites.svelte';
   import JoinRequestsCard from '#lib/features/room/members/JoinRequestsCard.svelte';
@@ -93,6 +93,7 @@
   } from './space-tree.js';
   import { unreadLabel } from './unread-label.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
+  import '#lib/ui/primitives/group-heading.css';
 
   const ESTIMATED_ROW_HEIGHT = 36;
   const OVERSCAN_ROWS = 10;
@@ -1006,7 +1007,7 @@
                       type="button"
                       role="treeitem"
                       aria-level="1"
-                      class={['room-category selection-layer', { collapsed }]}
+                      class={['room-category group-heading selection-layer', { collapsed }]}
                       oncontextmenu={mouseContextMenu((event) => {
                         openContextMenu(event, item.room, null);
                       })}
@@ -1022,8 +1023,10 @@
                         toggleSection(item.key);
                       }}
                     >
-                      {#if !collapsed}<span class="category-name"><bdi>{name}</bdi></span>{/if}
                       <CategoryCaret closed={isClosed} />
+                      {#if !collapsed}<span class="category-name group-heading-label"
+                          ><bdi>{name}</bdi></span
+                        >{/if}
                     </button>
                   {/snippet}
                   {#if collapsed}
@@ -1483,12 +1486,9 @@
     display: flex;
     flex: 1;
     font: inherit;
-    font-size: var(--font-size-label);
-    font-weight: var(--font-weight-500);
     gap: var(--space-100);
     min-height: var(--control-height-medium);
     min-width: 0;
-    opacity: var(--opacity-p300);
     padding: 0 var(--space-100) 0 calc(var(--space-200) + var(--room-depth, 0) * var(--space-400));
     text-align: start;
   }
