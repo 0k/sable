@@ -125,20 +125,22 @@ test('leaves an unpinged reply target without an at sign', async () => {
   expect(document.querySelector('.reply-preview .reply-name')?.textContent).toBe('Bob');
 });
 
-test('switches between compact and expanded reply cards', async () => {
+test('switches between compact and expanded reply cards, neither with a reply icon', async () => {
   setPreference('replyPreviewStyle', 'compact');
   render(TimelineItemHarness, {
     props: { core, item: { item: replyItem(), collapsed: false } },
   });
   await tick();
 
-  expect(document.querySelector('.message-main > .reply-compact .reply-icon')).not.toBeNull();
+  expect(document.querySelector('.message-main > .reply-compact')).not.toBeNull();
+  expect(document.querySelector('.reply-preview .reply-icon')).toBeNull();
 
   setPreference('replyPreviewStyle', 'expanded');
   await tick();
   const expanded = document.querySelector('.message-main > .reply-expanded');
   expect(expanded?.textContent).toContain('Bob');
   expect(expanded?.textContent).toContain('A reply with enough text');
+  expect(document.querySelector('.reply-preview .reply-icon')).toBeNull();
 });
 
 test('renders placeholders through the standard message layout', async () => {
