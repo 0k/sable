@@ -5,19 +5,43 @@ import type { MemberView } from '#src/generated/protocol';
 
 vi.mock('#lib/core/context.js', () => import('#lib/core/__mocks__/context.js'));
 const online = vi.hoisted(() => new Set<string>());
-vi.mock('#lib/rooms/presence.svelte.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('#lib/rooms/presence.svelte.js')>()),
-  usePresenceStore: () => {
-    const peek = (userId: string) =>
-      online.has(userId) ? { presence: 'online', lastActiveAgo: 0, receivedAt: Date.now() } : null;
-    return { get: peek, peek };
-  },
+/** Presence the server would answer, delivered only once a member's presence is requested. */
+const presence = vi.hoisted(() => ({
+  known: new Map<string, number>(),
+  requested: new Set<string>(),
 }));
+vi.mock('#lib/rooms/presence.svelte.js', async (importOriginal) => {
+  // Like the real store, answers arrive reactively.
+  const { SvelteSet } = await import('svelte/reactivity');
+  presence.requested = new SvelteSet<string>();
+  return {
+    ...(await importOriginal<typeof import('#lib/rooms/presence.svelte.js')>()),
+    usePresenceStore: () => {
+      const peek = (userId: string) => {
+        if (online.has(userId))
+          return { presence: 'online', lastActiveAgo: 0, receivedAt: Date.now() };
+        const ago = presence.requested.has(userId) ? presence.known.get(userId) : undefined;
+        return ago === undefined
+          ? null
+          : { presence: 'offline', lastActiveAgo: ago, receivedAt: Date.now() };
+      };
+      const get = (userId: string) => {
+        presence.requested.add(userId);
+        return peek(userId);
+      };
+      return { get, peek };
+    },
+  };
+});
 
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import MemberList from './MemberList.svelte';
 
 afterEach(() => {
   online.clear();
+  presence.known.clear();
+  presence.requested.clear();
+  setPreference('memberSort', 'name-asc');
 });
 
 function member(name: string): MemberView {
@@ -138,4 +162,33 @@ test('a group heading shows its caret before its name, small, bold and uncoloure
     label.getBoundingClientRect().left
   );
   expect([style.fontWeight, style.fontSize]).toEqual(['700', '12px']);
+});
+
+test('sorting by last seen asks for the presence of everyone and orders by the steps shown', async () => {
+  const minute = 60_000;
+  presence.known.set('@zoe:example.org', 10_000);
+  presence.known.set('@amy:example.org', 40_000);
+  presence.known.set('@bob:example.org', 5 * minute);
+  setPreference('memberSort', 'last-seen');
+  await page.viewport(400, 600);
+  await render(MemberList, {
+    members: ['Bob', 'Carl', 'Zoe', 'Amy'].map((name) => member(name)),
+    loading: false,
+    search: '',
+    filter: 'join',
+    onMemberProfile: () => {},
+  });
+  groupHeading('Offline').click();
+  const names = () =>
+    [...document.querySelectorAll('.member-groups .sender-identity-name')].map((name) =>
+      name.textContent.trim()
+    );
+
+  await expect.poll(names).toEqual(['Amy', 'Zoe', 'Bob', 'Carl']);
+  expect([...presence.requested].sort()).toEqual([
+    '@amy:example.org',
+    '@bob:example.org',
+    '@carl:example.org',
+    '@zoe:example.org',
+  ]);
 });
