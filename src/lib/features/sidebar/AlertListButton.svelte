@@ -102,9 +102,7 @@
           class={[
             ...classes,
             'desktop-tool nav-tab',
-            mode === 'compact'
-              ? 'compact-tool nav-tab-side nav-tab-outlined'
-              : 'desktop-tool nav-tab-bottom',
+            mode === 'compact' ? 'compact-tool nav-tab-side nav-tab-outlined' : 'desktop-tool',
           ]}
           aria-label={i18n.t('nav.alerts')}
           data-current={alertListState.open}

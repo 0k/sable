@@ -175,7 +175,7 @@
       class="sidebar-popover"
       side={mode === 'compact' ? 'right' : 'top'}
       align={mode === 'compact' ? 'center' : 'start'}
-      sideOffset={mode === 'compact' ? 20 : 24}
+      sideOffset={mode === 'compact' ? 20 : 4}
     >
       {#snippet trigger({ props })}
         <button
@@ -184,7 +184,7 @@
           type="button"
           class="quick-tool nav-tab selection-open selection-layer {mode === 'compact'
             ? 'compact-tool nav-tab-side nav-tab-outlined'
-            : 'desktop-tool nav-tab-bottom'}"
+            : 'desktop-tool'}"
           aria-label={i18n.t('nav.switchAccount')}
         >
           <span class="nav-tab-hit-area" aria-hidden="true"></span>

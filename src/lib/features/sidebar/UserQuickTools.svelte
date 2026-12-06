@@ -218,14 +218,14 @@
     <AccountSwitcher mode="desktop" />
     <div class="desktop-tool-actions">
       <AlertListButton mode="desktop" />
-      {@render roomSwitcher('desktop-tool nav-tab-bottom', 'top')}
+      {@render roomSwitcher('desktop-tool', 'top')}
       {#each desktopTools as item (item.href)}
         {@const toolActive = isToolActive(item.href)}
         {#snippet trigger({ props }: { props: Record<string, unknown> })}
           <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
           <a
             {...props}
-            class="quick-tool desktop-tool nav-tab nav-tab-bottom selection-current selection-layer"
+            class="quick-tool desktop-tool nav-tab selection-current selection-layer"
             href={item.href}
             onclick={(event) => {
               activateTool(event, item.href);

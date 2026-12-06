@@ -83,3 +83,36 @@ test('the bottom bar is a compact row of unoutlined buttons', async () => {
     expect(getComputedStyle(tool).borderTopColor).toBe('rgba(0, 0, 0, 0)');
   }
 });
+
+test('a bottom bar button only changes its background on hover, without moving', async () => {
+  const screen = await render(Harness, { core });
+  const inbox = screen.getByRole('link', { name: 'Inbox' });
+  await expect.element(inbox).toBeVisible();
+  const resting = getComputedStyle(inbox.element()).backgroundColor;
+
+  await userEvent.hover(inbox);
+
+  await expect.poll(() => getComputedStyle(inbox.element()).backgroundColor).not.toBe(resting);
+  expect(getComputedStyle(inbox.element()).transform).toBe('none');
+});
+
+test('the bottom bar spaces its buttons like the room header', async () => {
+  const screen = await render(Harness, { core });
+  await expect.element(screen.getByRole('link', { name: 'Inbox' })).toBeVisible();
+
+  expect(getComputedStyle(document.querySelector('.desktop-tool-actions') as HTMLElement).gap).toBe(
+    '6px'
+  );
+});
+
+test('the account menu opens right above the account button', async () => {
+  const screen = await render(Harness, { core });
+  const account = screen.getByRole('button', { name: 'Switch account' });
+  await account.click();
+  const menu = screen.getByRole('menu');
+  await expect.element(menu).toBeVisible();
+
+  const gap =
+    account.element().getBoundingClientRect().top - menu.element().getBoundingClientRect().bottom;
+  expect(gap).toBeLessThanOrEqual(4);
+});

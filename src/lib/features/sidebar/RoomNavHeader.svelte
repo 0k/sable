@@ -244,7 +244,7 @@
     align-items: center;
     display: flex;
     flex: none;
-    gap: var(--space-100);
+    gap: var(--space-150);
   }
 
   /* The lock sits beside the heading, not in it, so the heading names only the list. */

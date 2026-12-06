@@ -376,6 +376,15 @@ test('a room list longer than its column fades out at the bottom', async () => {
     .toBe('bottom');
 });
 
+test('the list header spaces its buttons like the room header', async () => {
+  await mountNav({ width: 18 });
+  await expect.poll(() => document.querySelector('.room-nav-header-actions')).not.toBeNull();
+
+  expect(
+    getComputedStyle(document.querySelector('.room-nav-header-actions') as HTMLElement).gap
+  ).toBe('6px');
+});
+
 test('the list header offers new and search as icon buttons with tooltips, not as rows', async () => {
   const screen = await mountNav({ width: 18 });
   const header = document.querySelector('.room-nav-header-actions') as HTMLElement;
