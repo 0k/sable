@@ -849,6 +849,19 @@ input[type='checkbox'] {
   display: none;
 }
 
+/* The thumb that `overlayScrollbar` draws over a scrollbar-hidden element's edge. */
+.overlay-scrollbar-thumb {
+  background: var(--surface-container-line);
+  border-radius: var(--radius-pill);
+  inset-block-start: 0;
+  inset-inline-end: calc(var(--border-width) * 2);
+  position: absolute;
+  width: calc(0.5rem - var(--border-width) * 4);
+
+  /* Over the rows, whose hover and selection backgrounds reach the edge. */
+  z-index: 1;
+}
+
 @keyframes pulse {
   50% {
     opacity: 0.3;

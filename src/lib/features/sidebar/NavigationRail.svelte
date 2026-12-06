@@ -937,7 +937,7 @@
       </li>
     </ul>
   </div>
-  <div class="rail-thumb" aria-hidden="true" bind:this={railThumb}></div>
+  <div class="overlay-scrollbar-thumb" aria-hidden="true" bind:this={railThumb}></div>
   {#if !mobile && compact}
     {#if alertListPopoverAnchor}
       <ResponsivePopover
@@ -1082,15 +1082,6 @@
     flex: 1;
     min-height: 0;
     overflow: hidden auto;
-  }
-
-  .rail-thumb {
-    background: var(--surface-container-line);
-    border-radius: var(--radius-pill);
-    inset-block-start: 0;
-    inset-inline-end: calc(var(--border-width) * 2);
-    position: absolute;
-    width: calc(0.5rem - var(--border-width) * 4);
   }
 
   .rail-separator {

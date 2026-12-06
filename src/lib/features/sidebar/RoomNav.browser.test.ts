@@ -417,6 +417,48 @@ test('a room list longer than its column fades out at the bottom', async () => {
     .toBe('bottom');
 });
 
+test('a scrolling room list draws its scrollbar over the rows, which keep the full width', async () => {
+  roomsFixture.rooms = Array.from({ length: 40 }, (_, index) =>
+    room({ room_id: `!r${String(index)}:example.org`, name: `Room ${String(index)}` })
+  );
+  await mountNav({ width: 18, height: 400 });
+  await expect
+    .poll(() => document.querySelectorAll('.room-list .room-row').length)
+    .toBeGreaterThan(5);
+  const column = document.querySelector('.room-nav-content') as HTMLElement;
+  const row = document.querySelector('.room-list .room-row') as HTMLElement;
+
+  expect(column.scrollHeight).toBeGreaterThan(column.clientHeight);
+  expect(row.getBoundingClientRect().width).toBe(column.getBoundingClientRect().width);
+  expect(getComputedStyle(column).scrollbarWidth).toBe('none');
+  const thumb = document.querySelector<HTMLElement>('.room-nav .overlay-scrollbar-thumb');
+  expect(thumb?.hidden).toBe(false);
+});
+
+test('the room list scrollbar is drawn over the rows', async () => {
+  directRooms(200);
+  await mountShortNav();
+  await expect.poll(() => document.querySelectorAll('.room-row').length).toBeGreaterThan(5);
+  const scroller = document.querySelector('.room-nav-content') as HTMLElement;
+  scroller.scrollTop = scroller.scrollHeight / 2;
+  const thumb = document.querySelector('.room-nav .overlay-scrollbar-thumb') as HTMLElement;
+  await expect
+    .poll(() =>
+      document
+        .elementsFromPoint(
+          thumb.getBoundingClientRect().left + 1,
+          thumb.getBoundingClientRect().top + 2
+        )
+        .some((element) => element.classList.contains('room-row'))
+    )
+    .toBe(true);
+  const box = thumb.getBoundingClientRect();
+  const stack = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+
+  expect(stack[0]).toBe(thumb);
+  expect(stack.some((element) => element.classList.contains('room-row'))).toBe(true);
+});
+
 test('the list header spaces its buttons like the room header', async () => {
   await mountNav({ width: 18 });
   await expect.poll(() => document.querySelector('.room-nav-header-actions')).not.toBeNull();
