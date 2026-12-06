@@ -29,6 +29,7 @@
     scopedSearchPath,
   } from '#lib/features/room/room-navigation.js';
   import { openFindOrJoin } from '#lib/ui/find-or-join-state.svelte.js';
+  import { navSectionKind } from './nav-section.js';
 
   interface Props {
     pathname: string;
@@ -45,7 +46,7 @@
   const core = useCoreClient();
 
   let hasSpaceRules = $state(false);
-  let directSection = $derived(pathname.startsWith('/direct'));
+  let directSection = $derived(navSectionKind(pathname) === 'direct');
   // Keyed on the id: a room list diff hands back a fresh object for the
   // same space, and the rules effect below would re-run on every one.
   let activeSpaceId = $derived(activeSpace?.room_id ?? null);
