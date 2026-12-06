@@ -353,6 +353,18 @@ test('navigating to a room far down the list scrolls it into view', async () => 
   expect(box && box.top >= view.top && box.bottom <= view.bottom).toBe(true);
 });
 
+test('room rows span the list edge to edge with square corners', async () => {
+  roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
+  await mountNav({ width: 18 });
+  await expect.poll(() => document.querySelector('.room-list .room-row')).not.toBeNull();
+  const row = document.querySelector('.room-list .room-row') as HTMLElement;
+  const list = row.closest('.room-list') as HTMLElement;
+
+  expect(row.getBoundingClientRect().left).toBe(list.getBoundingClientRect().left);
+  expect(row.getBoundingClientRect().width).toBe(list.getBoundingClientRect().width);
+  expect(getComputedStyle(row).borderTopLeftRadius).toBe('0px');
+});
+
 test('a room list longer than its column fades out at the bottom', async () => {
   roomsFixture.rooms = Array.from({ length: 40 }, (_, index) =>
     room({ room_id: `!r${String(index)}:example.org`, name: `Room ${String(index)}` })
