@@ -46,7 +46,7 @@
 
 .composer {
   backdrop-filter: var(--composer-backdrop, none);
-  background: var(--composer-container, var(--surface-var-container));
+  background: var(--composer-container, var(--conversation-composer));
   border: var(--border-width) solid var(--surface-var-container-line);
   border-radius: var(--radius);
   color: var(--surface-var-on-container);

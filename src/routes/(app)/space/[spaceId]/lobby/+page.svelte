@@ -30,6 +30,7 @@
 
 <style>
   .lobby-page {
+    background: var(--conversation-container);
     flex: 1;
     min-width: 0;
     overflow: auto;

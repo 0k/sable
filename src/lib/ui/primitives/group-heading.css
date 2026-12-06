@@ -38,3 +38,7 @@
   line-height: var(--line-height-small);
   margin: 0;
 }
+
+.side-bar-surface .group-heading-label {
+  opacity: max(var(--opacity-p200), var(--side-bar-dimmed-opacity));
+}

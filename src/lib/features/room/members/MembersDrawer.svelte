@@ -74,7 +74,7 @@
 <aside
   in:panelIn|global={{ modal, stage }}
   out:panelOut|global={{ modal, stage }}
-  class={['members-drawer', { compact }]}
+  class={['members-drawer', 'side-bar-surface', { compact }]}
   data-sable="member-list"
   aria-label={title}
   data-focus-region="panel"
