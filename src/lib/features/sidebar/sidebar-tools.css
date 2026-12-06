@@ -43,6 +43,15 @@
   width: var(--icon-size-small);
 }
 
+/* Like a ghost icon button: hovering only shades the background. */
+.desktop-tool:hover {
+  background: var(--ghost-hover, var(--bg-container-hover));
+}
+
+.desktop-tool:active {
+  background: var(--ghost-active, var(--bg-container-active));
+}
+
 .mobile-icon,
 .tool-icon {
   display: flex;
