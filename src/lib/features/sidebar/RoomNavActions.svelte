@@ -21,6 +21,7 @@
   import { mergeProps } from 'bits-ui';
   import ActionMenu from '#lib/ui/primitives/ActionMenu.svelte';
   import ActionMenuItem from '#lib/ui/primitives/ActionMenuItem.svelte';
+  import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import {
     createRoomPath,
@@ -33,10 +34,12 @@
     pathname: string;
     activeSpace: RoomListItemView | null;
     collapsed: boolean;
+    /** `rows` lists the actions above the rooms; `header` packs them into icon buttons. */
+    layout?: 'rows' | 'header';
     onNavigate?: (href: string) => void;
   }
 
-  let { pathname, activeSpace, collapsed, onNavigate }: Props = $props();
+  let { pathname, activeSpace, collapsed, layout = 'rows', onNavigate }: Props = $props();
 
   const roomList = useRoomList();
   const core = useCoreClient();
@@ -130,102 +133,160 @@
   });
 </script>
 
-<div class={['room-nav-actions', { collapsed }]}>
-  {#snippet action(href: string, label: string, icon: Component)}
-    {@const Icon = icon}
-    {@const active = pathname === href}
-    <Tooltip {label} side="right" disabled={!collapsed}>
+{#if layout === 'header'}
+  {#if activeSpace === null || directSection || canCreateHere || (hasSpaceRules && rulesHref !== null)}
+    <ActionMenu label={i18n.t('nav.newMenu')}>
       {#snippet trigger({ props })}
-        <!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved hrefs -->
-        <a
-          {...props}
-          class="nav-action selection-current selection-layer"
-          {href}
-          draggable="false"
-          onclick={() => onNavigate?.(href)}
-          aria-label={collapsed ? label : undefined}
-          aria-current={active ? 'page' : undefined}
-        >
-          <span class="room-icon" aria-hidden="true"
-            ><Icon weight={active ? 'fill' : 'regular'} /></span
-          >
-          {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
-        </a>
-        <!-- eslint-enable svelte/no-navigation-without-resolve -->
+        <PanelHeaderButton {...props} class="selection-open" label={i18n.t('nav.newMenu')}>
+          <PlusIcon />
+        </PanelHeaderButton>
       {/snippet}
-    </Tooltip>
-  {/snippet}
-  {#snippet findOrJoin(label: string, icon: Component)}
-    {@const Icon = icon}
-    <Tooltip {label} side="right" disabled={!collapsed}>
-      {#snippet trigger({ props })}
-        <button
-          {...props}
-          type="button"
-          class="room-nav-trigger"
-          aria-label={collapsed ? label : undefined}
-          style="text-align: start"
-          onclick={() => openFindOrJoin()}
-        >
-          <span class="room-icon" aria-hidden="true"><Icon /></span>
-          {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span>{/if}
-        </button>
-      {/snippet}
-    </Tooltip>
-  {/snippet}
-  {#snippet createMenu()}
-    {@const label = i18n.t('nav.newMenu')}
-    <ActionMenu {label} side="right" align="start">
-      {#snippet trigger({ props: menuProps })}
-        <Tooltip {label} side="right" disabled={!collapsed}>
-          {#snippet trigger({ props })}
-            <button
-              {...mergeProps(props, menuProps)}
-              type="button"
-              class="room-nav-trigger"
-              aria-label={collapsed ? label : undefined}
-              style="align-items: center; display: flex; gap: var(--space-200); text-align: start"
-            >
-              <span class="room-icon" aria-hidden="true"><PlusIcon /></span>
-              {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span
-                >{/if}
-            </button>
-          {/snippet}
-        </Tooltip>
-      {/snippet}
-      {#if activeSpace === null}
+      {#if activeSpace === null || directSection}
         <ActionMenuItem onSelect={() => openFindOrJoin()}>
-          <ChatCircleIcon />
-          {i18n.t('nav.newChat')}
+          <LinkIcon />
+          {directSection ? i18n.t('nav.newChat') : i18n.t('nav.findOrJoin')}
         </ActionMenuItem>
       {/if}
-      <ActionMenuItem onSelect={() => navigateTo(createRoomHref)}>
-        <PlusIcon />
-        {createRoomLabel}
-      </ActionMenuItem>
-      <ActionMenuItem onSelect={() => navigateTo(createSpaceHref)}>
-        <HouseIcon />
-        {createSpaceLabel}
-      </ActionMenuItem>
+      {#if canCreateHere && !directSection}
+        <ActionMenuItem onSelect={() => navigateTo(createRoomHref)}>
+          <PlusIcon />
+          {createRoomLabel}
+        </ActionMenuItem>
+        <ActionMenuItem onSelect={() => navigateTo(createSpaceHref)}>
+          <HouseIcon />
+          {createSpaceLabel}
+        </ActionMenuItem>
+      {/if}
+      {#if activeSpace === null && !directSection}
+        <ActionMenuItem onSelect={() => navigateTo(browseHref)}>
+          <CompassIcon />
+          {browseLabel}
+        </ActionMenuItem>
+      {/if}
+      {#if hasSpaceRules && rulesHref !== null}
+        <ActionMenuItem onSelect={() => navigateTo(rulesHref)}>
+          <ScrollIcon />
+          {i18n.t('room.rulesTitle')}
+        </ActionMenuItem>
+      {/if}
     </ActionMenu>
-  {/snippet}
-  {#if directSection}
-    {@render findOrJoin(i18n.t('nav.newChat'), PlusIcon)}
-    {@render action(searchHref, i18n.t('nav.messageSearch'), MagnifyingGlassIcon)}
-  {:else}
-    {#if canCreateHere}
-      {@render createMenu()}
-    {/if}
-    {#if activeSpace === null}
-      {@render findOrJoin(i18n.t('nav.findOrJoin'), LinkIcon)}
-    {/if}
-    {@render action(browseHref, browseLabel, activeSpace === null ? CompassIcon : FlagIcon)}
-    {#if hasSpaceRules && rulesHref !== null}
-      {@render action(rulesHref, i18n.t('room.rulesTitle'), ScrollIcon)}
-    {/if}
-    {@render action(searchHref, i18n.t('nav.messageSearch'), MagnifyingGlassIcon)}
   {/if}
-</div>
+  <Tooltip label={i18n.t('nav.messageSearch')}>
+    {#snippet trigger({ props })}
+      <!-- eslint-disable svelte/no-navigation-without-resolve -- searchHref is resolved above -->
+      <a
+        {...props}
+        class="btn btn-ghost btn-icon icon-button icon-button-small panel-header-button"
+        href={searchHref}
+        draggable="false"
+        aria-label={i18n.t('nav.messageSearch')}
+        onclick={() => onNavigate?.(searchHref)}
+      >
+        <MagnifyingGlassIcon aria-hidden="true" />
+      </a>
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    {/snippet}
+  </Tooltip>
+{:else}
+  <div class={['room-nav-actions', { collapsed }]}>
+    {#snippet action(href: string, label: string, icon: Component)}
+      {@const Icon = icon}
+      {@const active = pathname === href}
+      <Tooltip {label} side="right" disabled={!collapsed}>
+        {#snippet trigger({ props })}
+          <!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved hrefs -->
+          <a
+            {...props}
+            class="nav-action selection-current selection-layer"
+            {href}
+            draggable="false"
+            onclick={() => onNavigate?.(href)}
+            aria-label={collapsed ? label : undefined}
+            aria-current={active ? 'page' : undefined}
+          >
+            <span class="room-icon" aria-hidden="true"
+              ><Icon weight={active ? 'fill' : 'regular'} /></span
+            >
+            {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span
+              >{/if}
+          </a>
+          <!-- eslint-enable svelte/no-navigation-without-resolve -->
+        {/snippet}
+      </Tooltip>
+    {/snippet}
+    {#snippet findOrJoin(label: string, icon: Component)}
+      {@const Icon = icon}
+      <Tooltip {label} side="right" disabled={!collapsed}>
+        {#snippet trigger({ props })}
+          <button
+            {...props}
+            type="button"
+            class="room-nav-trigger"
+            aria-label={collapsed ? label : undefined}
+            style="text-align: start"
+            onclick={() => openFindOrJoin()}
+          >
+            <span class="room-icon" aria-hidden="true"><Icon /></span>
+            {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span
+              >{/if}
+          </button>
+        {/snippet}
+      </Tooltip>
+    {/snippet}
+    {#snippet createMenu()}
+      {@const label = i18n.t('nav.newMenu')}
+      <ActionMenu {label} side="right" align="start">
+        {#snippet trigger({ props: menuProps })}
+          <Tooltip {label} side="right" disabled={!collapsed}>
+            {#snippet trigger({ props })}
+              <button
+                {...mergeProps(props, menuProps)}
+                type="button"
+                class="room-nav-trigger"
+                aria-label={collapsed ? label : undefined}
+                style="align-items: center; display: flex; gap: var(--space-200); text-align: start"
+              >
+                <span class="room-icon" aria-hidden="true"><PlusIcon /></span>
+                {#if !collapsed}<span class="room-text"><span class="room-name">{label}</span></span
+                  >{/if}
+              </button>
+            {/snippet}
+          </Tooltip>
+        {/snippet}
+        {#if activeSpace === null}
+          <ActionMenuItem onSelect={() => openFindOrJoin()}>
+            <ChatCircleIcon />
+            {i18n.t('nav.newChat')}
+          </ActionMenuItem>
+        {/if}
+        <ActionMenuItem onSelect={() => navigateTo(createRoomHref)}>
+          <PlusIcon />
+          {createRoomLabel}
+        </ActionMenuItem>
+        <ActionMenuItem onSelect={() => navigateTo(createSpaceHref)}>
+          <HouseIcon />
+          {createSpaceLabel}
+        </ActionMenuItem>
+      </ActionMenu>
+    {/snippet}
+    {#if directSection}
+      {@render findOrJoin(i18n.t('nav.newChat'), PlusIcon)}
+      {@render action(searchHref, i18n.t('nav.messageSearch'), MagnifyingGlassIcon)}
+    {:else}
+      {#if canCreateHere}
+        {@render createMenu()}
+      {/if}
+      {#if activeSpace === null}
+        {@render findOrJoin(i18n.t('nav.findOrJoin'), LinkIcon)}
+      {/if}
+      {@render action(browseHref, browseLabel, activeSpace === null ? CompassIcon : FlagIcon)}
+      {#if hasSpaceRules && rulesHref !== null}
+        {@render action(rulesHref, i18n.t('room.rulesTitle'), ScrollIcon)}
+      {/if}
+      {@render action(searchHref, i18n.t('nav.messageSearch'), MagnifyingGlassIcon)}
+    {/if}
+  </div>
+{/if}
 
 <style>
   .room-nav-actions {

@@ -649,12 +649,14 @@ test('direct page offers starting a chat and searching instead of creating or br
   visit('/direct');
 
   await mountNav();
-  expect(
-    Array.from(document.querySelectorAll('.room-nav-actions a')).map((node) =>
-      node.getAttribute('href')
-    )
-  ).toEqual(['/search']);
-  expect(screen.getByRole('button', { name: 'nav.newChat' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'nav.messageSearch' })).toHaveAttribute(
+    'href',
+    '/search'
+  );
+  await user.click(screen.getByRole('button', { name: 'nav.newMenu' }));
+  expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent.trim())).toEqual([
+    'nav.newChat',
+  ]);
   expect(document.querySelector('.rooms-heading-label')?.textContent).toBe('nav.chats');
   expect(document.querySelector('.empty-rooms p')?.textContent).toBe('nav.chatsEmpty');
 });
@@ -708,15 +710,13 @@ test('message search from a space is scoped to that space', async () => {
   visit('/space/!space:example.org', { spaceId: '!space:example.org' });
 
   await mountNav();
-  const search = screen
-    .getAllByRole('link')
-    .find((node) => node.getAttribute('href')?.startsWith('/search'));
-  expect(search?.getAttribute('href')).toBe(
+  const search = screen.getByRole('link', { name: 'nav.messageSearch' });
+  expect(search.getAttribute('href')).toBe(
     `/search?q=${encodeURIComponent('space:#design:example.org ')}&space=!space%3Aexample.org`
   );
 });
 
-test('a space with rules offers them beneath the lobby', async () => {
+test('a space with rules offers them in its new menu', async () => {
   roomsFixture.rooms = [
     makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
   ];
@@ -730,14 +730,15 @@ test('a space with rules offers them beneath the lobby', async () => {
     updated_at: null,
   });
 
-  await mountNav();
+  const onNavigate = vi.fn();
+  await mountNav({ onNavigate });
+  await vi.waitFor(() => {
+    expect(screen.getByRole('button', { name: 'nav.newMenu' })).toBeInTheDocument();
+  });
 
-  const rulesLink = await screen.findByRole('link', { name: 'room.rulesTitle' });
-  expect(rulesLink).toHaveAttribute('href', '/space/!space%3Aexample.org/rules');
-  expect(rulesLink.previousElementSibling).toHaveAttribute(
-    'href',
-    '/space/!space%3Aexample.org/lobby'
-  );
+  await user.click(screen.getByRole('button', { name: 'nav.newMenu' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'room.rulesTitle' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('/space/!space%3Aexample.org/rules');
 });
 
 test('a space opened before shows its rules at once', async () => {
@@ -754,15 +755,19 @@ test('a space opened before shows its rules at once', async () => {
     updated_at: null,
   });
   await mountNav();
-  await screen.findByRole('link', { name: 'room.rulesTitle' });
+  await vi.waitFor(() => {
+    expect(screen.getByRole('button', { name: 'nav.newMenu' })).toBeInTheDocument();
+  });
 
   cleanup();
   core.rpc.room_state.rules.mockReturnValueOnce(new Promise(() => {}));
   await mountNav();
-  expect(screen.getByRole('link', { name: 'room.rulesTitle' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'nav.newMenu' }));
+  expect(await screen.findByRole('menuitem', { name: 'room.rulesTitle' })).toBeInTheDocument();
 });
 
 test('a space you cannot add rooms to does not show a create action', async () => {
+  core.rpc.room_state.rules.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
   roomsFixture.rooms = [
     makeRoom({ room_id: '!space:example.org', name: 'Design', room_kind: 'space' }),
   ];
