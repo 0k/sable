@@ -662,6 +662,11 @@
 {/if}
 
 <style>
+  header :global(.sender-identity-name),
+  .compact-user :global(.sender-identity-name) {
+    font-weight: var(--font-weight-bold);
+  }
+
   .placeholder-message {
     pointer-events: none;
   }
