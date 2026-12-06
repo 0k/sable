@@ -246,7 +246,9 @@ test('tints a role heading with its colour corrected for each theme', async () =
   renderDrawer({ members: [member('Amy', FOUNDER_POWER_LEVEL)], powerTags: {} });
   await tick();
 
-  const heading = screen.getByRole('heading', { level: 3 });
+  const heading = screen
+    .getByRole('heading', { level: 3 })
+    .querySelector('.group-heading-label') as HTMLElement;
   expect(heading).toHaveClass('tinted');
   expect(heading.style.getPropertyValue('--name-color-on-light')).toBe(roleColorOnLight('#0000ff'));
   expect(heading.style.getPropertyValue('--name-color-on-dark')).toBe(roleColorOnDark('#0000ff'));
@@ -259,7 +261,9 @@ test('keeps a role heading legible when the name colour correction is off', asyn
     renderDrawer({ members: [member('Amy', FOUNDER_POWER_LEVEL)], powerTags: {} });
     await tick();
 
-    const heading = screen.getByRole('heading', { level: 3 });
+    const heading = screen
+      .getByRole('heading', { level: 3 })
+      .querySelector('.group-heading-label') as HTMLElement;
     const light = heading.style.getPropertyValue('--name-color-on-light');
     const dark = heading.style.getPropertyValue('--name-color-on-dark');
     expect(contrastRatio(light, '#e4e4e7')).toBeGreaterThanOrEqual(4.5);

@@ -94,8 +94,48 @@ test('a role group label keeps the text colour unless names are coloured', async
     filter: 'join',
     onMemberProfile: () => {},
   });
-  await expect.poll(() => document.querySelectorAll('.group-label').length).toBe(2);
-  const [admin, members] = [...document.querySelectorAll<HTMLElement>('.group-label')];
+  await expect.poll(() => document.querySelectorAll('.group-heading-label').length).toBe(2);
+  const [admin, members] = [...document.querySelectorAll<HTMLElement>('.group-heading-label')];
 
   expect(getComputedStyle(admin).color).toBe(getComputedStyle(members).color);
+});
+
+function groupHeading(name: string): HTMLButtonElement {
+  const heading = [
+    ...document.querySelectorAll<HTMLButtonElement>('.member-groups h3 button'),
+  ].find((button) => button.textContent.trim() === name);
+  if (!heading) throw new Error(`no ${name} heading`);
+  return heading;
+}
+
+test('member groups fold from their heading, offline members folded at first', async () => {
+  await renderMembers(['@alice:example.org']);
+  await expect.poll(() => document.querySelectorAll('.member-groups h3 button').length).toBe(2);
+  const memberNames = () =>
+    [...document.querySelectorAll<HTMLElement>('.member-groups .member-identity-row')]
+      .filter((row) => row.checkVisibility())
+      .map((row) => row.querySelector('.sender-identity-name')?.textContent.trim());
+
+  expect(groupHeading('Offline')).toHaveAttribute('aria-expanded', 'false');
+  expect(memberNames()).toEqual(['Alice']);
+
+  groupHeading('Offline').click();
+  await expect.poll(memberNames).toEqual(['Alice', 'Bob']);
+
+  groupHeading('Member').click();
+  await expect.poll(memberNames).toEqual(['Bob']);
+  expect(groupHeading('Member')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('a group heading shows its caret before its name, small, bold and uncoloured', async () => {
+  await renderMembers(['@alice:example.org']);
+  const heading = groupHeading('Member');
+  const caret = heading.querySelector('.category-caret') as HTMLElement;
+  const label = heading.querySelector('.group-heading-label') as HTMLElement;
+  const style = getComputedStyle(label);
+
+  expect(caret.getBoundingClientRect().right).toBeLessThanOrEqual(
+    label.getBoundingClientRect().left
+  );
+  expect([style.fontWeight, style.fontSize]).toEqual(['700', '12px']);
 });
