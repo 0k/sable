@@ -5,6 +5,7 @@
   import type { RoomListItemView } from '#src/generated/protocol';
   import { onMount } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { useCoreClient } from '#lib/core/context.js';
   import ActiveCallBar from '#lib/features/call/ActiveCallBar.svelte';
@@ -60,16 +61,20 @@
   const core = useCoreClient();
   const roomList = useRoomList();
   const call = useCallSession();
-  let pathname = $state(page.url.pathname === '/create-room' ? '/rooms' : page.url.pathname);
+  let pathname = $state(
+    page.url.pathname === resolve('/(app)/create-room')
+      ? resolve('/(app)/rooms')
+      : page.url.pathname
+  );
   let spaceId = $state(page.params.spaceId);
   let roomId = $state(page.params.roomId);
 
   afterNavigate(() => {
     roomId = page.params.roomId;
     if (
-      page.url.pathname === '/inbox' ||
-      page.url.pathname === '/search' ||
-      page.url.pathname === '/create-room'
+      page.url.pathname === resolve('/(app)/inbox') ||
+      page.url.pathname === resolve('/(app)/search') ||
+      page.url.pathname === resolve('/(app)/create-room')
     )
       return;
     pathname = page.url.pathname;
