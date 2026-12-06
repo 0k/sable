@@ -368,7 +368,11 @@
       ? resolve('/(app)/home')
       : section === 'unspaced'
         ? resolve('/(app)/rooms')
-        : undefined
+        : activeSpace
+          ? resolve('/(app)/space/[spaceId]/lobby', {
+              spaceId: roomPathParam(activeSpace, roomList.rooms),
+            })
+          : undefined
   );
   let TitleIcon = $derived(SECTION_ICONS[section]);
   let spacedRoomIds = $derived(claimedRoomIds(roomList.rooms));
@@ -568,6 +572,7 @@
   {/snippet}
 
   {#snippet roomSortControl()}
+    <RoomNavActions {pathname} {activeSpace} collapsed={false} layout="header" {onNavigate} />
     <RoomListSortButton {sortKey} spaceId={activeSpace?.room_id ?? null} />
   {/snippet}
 
@@ -936,7 +941,9 @@
   {/snippet}
 
   <div class="room-nav-content" {@attach rowWindow.scroller} {@attach scrollHint}>
-    <RoomNavActions {pathname} {activeSpace} {collapsed} {onNavigate} />
+    {#if collapsed}
+      <RoomNavActions {pathname} {activeSpace} {collapsed} {onNavigate} />
+    {/if}
 
     {#if !collapsed && activeSpace && preferences.showSpaceEvents && calendarRooms.length > 0}
       <SpaceEvents
