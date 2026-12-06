@@ -95,6 +95,7 @@
     type SpaceTreeSpace,
   } from './space-tree.js';
   import { unreadLabel } from './unread-label.js';
+  import { scrollHint } from '#lib/ui/scroll-hint.js';
 
   const ESTIMATED_ROW_HEIGHT = 36;
   const OVERSCAN_ROWS = 10;
@@ -933,7 +934,7 @@
     </div>
   {/snippet}
 
-  <div class="room-nav-content" {@attach rowWindow.scroller}>
+  <div class="room-nav-content" {@attach rowWindow.scroller} {@attach scrollHint}>
     <RoomNavActions {pathname} {activeSpace} {collapsed} {onNavigate} />
 
     {#if !collapsed && activeSpace && preferences.showSpaceEvents && calendarRooms.length > 0}

@@ -393,3 +393,14 @@ test('a collapsed sidebar sorts from its header menu', async () => {
   expect(preferences.roomSort).toBe('name-asc');
   setPreference('roomSort', 'recent');
 });
+
+test('a room list longer than its column fades out at the bottom', async () => {
+  roomsFixture.rooms = Array.from({ length: 40 }, (_, index) =>
+    room({ room_id: `!r${String(index)}:example.org`, name: `Room ${String(index)}` })
+  );
+  await mountNav({ width: 18, height: 400 });
+
+  await expect
+    .poll(() => document.querySelector('.room-nav-content')?.getAttribute('data-scroll-more'))
+    .toBe('bottom');
+});
