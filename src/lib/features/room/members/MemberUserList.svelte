@@ -100,7 +100,17 @@
   }
 
   :global(.member-user-list .member-identity-row.member) {
-    min-height: 2.75rem;
+    gap: var(--space-200);
+    min-height: 2.25rem;
     padding: 0 var(--space-200);
+  }
+
+  :global(.member-user-list .member-identity-row.member .avatar-small) {
+    --avatar-size: 1.5rem;
+  }
+
+  /* Same weight as room names in the room list. */
+  :global(.member-user-list .member-identity-row.member .sender-identity-name) {
+    font-weight: var(--font-weight-normal);
   }
 </style>
