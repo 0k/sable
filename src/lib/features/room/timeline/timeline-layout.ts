@@ -34,7 +34,7 @@ export function timelineLayoutStyle(spacing: MessageSpacing): string {
   return [
     TIMELINE_LAYOUT_STYLE,
     '--timeline-row-gap:var(--space-300)',
-    '--timeline-group-gap:var(--space-200)',
+    '--timeline-group-gap:var(--space-100)',
     `--timeline-row-padding:${padding}`,
   ].join(';');
 }
