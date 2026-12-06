@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import type { MemberView } from '#src/generated/protocol';
@@ -75,4 +75,27 @@ test('member names have the weight of room names', async () => {
   const name = row.querySelector('.sender-identity-name') as HTMLElement;
 
   expect(getComputedStyle(name).fontWeight).toBe('400');
+});
+
+test('a role group label keeps the text colour unless names are coloured', async () => {
+  const { setPreference } = await import('#lib/settings/preferences.svelte.js');
+  setPreference('colorNames', false);
+  onTestFinished(() => {
+    setPreference('colorNames', true);
+  });
+  online.add('@alice:example.org');
+  online.add('@bob:example.org');
+  await page.viewport(400, 600);
+  await render(MemberList, {
+    members: [{ ...member('Alice'), power_level: 100 }, member('Bob')],
+    powerTags: { 100: { name: 'Admin', color: '#0088ff', icon: null } },
+    loading: false,
+    search: '',
+    filter: 'join',
+    onMemberProfile: () => {},
+  });
+  await expect.poll(() => document.querySelectorAll('.group-label').length).toBe(2);
+  const [admin, members] = [...document.querySelectorAll<HTMLElement>('.group-label')];
+
+  expect(getComputedStyle(admin).color).toBe(getComputedStyle(members).color);
 });

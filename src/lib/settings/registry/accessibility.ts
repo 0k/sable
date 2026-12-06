@@ -75,6 +75,14 @@ export const accessibilityCategory: SettingsCategory = {
       ],
     },
     {
+      key: 'colorNames',
+      section: 'name-colors',
+      icon: PaletteIcon,
+      name: 'settings.colorNames',
+      description: 'settings.colorNamesHint',
+      type: 'boolean',
+    },
+    {
       key: 'renderRoomColors',
       section: 'name-colors',
       icon: PaletteIcon,

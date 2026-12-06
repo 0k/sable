@@ -321,6 +321,7 @@ const SETTINGS = {
   renderRoomColors: toggle(true, { account: true }),
   renderProfileColors: toggle(true, { account: true }),
   nameColorsEverywhere: toggle(false, { account: true }),
+  colorNames: toggle(true, { account: true }),
   reducedMotion: toggle(prefersReducedMotion(), { account: true, device: true }),
   pageZoom: range(0.75, 1.5, 1, { account: true, device: true }),
   textScale: range(0.75, 1.5, 1, { account: true, device: true }),

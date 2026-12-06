@@ -1,4 +1,10 @@
 {
+  "upcoming": {
+    "added": [
+      "colorNames"
+    ],
+    "changed": []
+  },
   "v26.12.4": {
     "added": [
       "nameColorsEverywhere",
