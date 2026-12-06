@@ -879,7 +879,7 @@
 {/snippet}
 
 <nav
-  class="rail"
+  class="rail side-bar-surface"
   aria-label={i18n.t('nav.navigation')}
   oncontextmenu={mouseContextMenu(openDisplayMenu)}
 >

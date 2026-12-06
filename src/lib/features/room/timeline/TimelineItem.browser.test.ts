@@ -594,3 +594,113 @@ test('a date divider keeps only a quarter rem above and below its line', async (
   const quarterRem = `${String(Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 4)}px`;
   expect([divider.paddingTop, divider.paddingBottom]).toEqual([quarterRem, quarterRem]);
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a hovered message is shaded with the conversation hover on the ${scheme} theme`, async () => {
+    await commands.emulateColorScheme(scheme);
+    const screen = await mountItem(message('hovered', '@alice:example.test', 'Alice'));
+    const article = document.querySelector('article.message') as HTMLElement;
+    await userEvent.hover(screen.getByText('Message from Alice'));
+
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--conversation-container-hover)';
+    document.body.append(probe);
+    const expected = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(expected).not.toBe('rgba(0, 0, 0, 0)');
+    await expect.poll(() => getComputedStyle(article).backgroundColor).toBe(expected);
+  });
+}
+
+function lightness(variable: string, within: HTMLElement = document.body): number {
+  const probe = document.createElement('div');
+  probe.style.backgroundColor = `var(${variable})`;
+  within.append(probe);
+  const color = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  expect(color, variable).not.toBe('rgba(0, 0, 0, 0)');
+  const channels = color.match(/\d+/g)?.slice(0, 3) ?? [];
+  expect(channels).toHaveLength(3);
+  return channels.reduce((sum, channel) => sum + Number(channel), 0);
+}
+
+test('on the dark theme the conversation is darker than the side bars', async () => {
+  await commands.emulateColorScheme('dark');
+
+  expect(lightness('--conversation-container')).toBeLessThan(lightness('--side-bar-container'));
+});
+
+test('on the light theme the conversation is lighter than the side bars', async () => {
+  await commands.emulateColorScheme('light');
+
+  expect(lightness('--conversation-container')).toBeGreaterThan(lightness('--side-bar-container'));
+});
+
+test('on the light theme the composer and thread cards sit between the side bars and the conversation', async () => {
+  await commands.emulateColorScheme('light');
+  const sideBar = lightness('--side-bar-container');
+  const conversation = lightness('--conversation-container');
+
+  for (const variable of ['--conversation-composer', '--conversation-card']) {
+    expect(lightness(variable), variable).toBeGreaterThan(sideBar);
+    expect(lightness(variable), variable).toBeLessThan(conversation);
+  }
+});
+
+test('on the dark theme thread cards are lighter than the conversation, no lighter than the side bars', async () => {
+  await commands.emulateColorScheme('dark');
+  const card = lightness('--conversation-card');
+
+  expect(card).toBeGreaterThan(lightness('--conversation-container'));
+  expect(card).toBeLessThanOrEqual(lightness('--side-bar-container'));
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a side bar draws its rows with the side-bar colours on the ${scheme} theme`, async () => {
+    await commands.emulateColorScheme(scheme);
+    const bar = document.createElement('nav');
+    bar.className = 'side-bar-surface';
+    document.body.append(bar);
+    onTestFinished(() => {
+      bar.remove();
+    });
+
+    expect(lightness('--bg-container', bar)).toBe(lightness('--side-bar-container'));
+    expect(lightness('--bg-container-hover', bar)).toBe(lightness('--side-bar-container-hover'));
+    expect(lightness('--bg-container-hover', bar)).not.toBe(lightness('--bg-container', bar));
+  });
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a thread card has no visible border on the ${scheme} theme`, async () => {
+    await commands.emulateColorScheme(scheme);
+    await mountItem(
+      {
+        ...message('root', '@alice:example.test', 'Alice'),
+        thread_root: '$root:example.test',
+        thread_summary: {
+          num_replies: 3,
+          latest_event_id: '$reply:example.test',
+          latest_timestamp: null,
+          latest_sender: null,
+          current_user_participated: null,
+          latest_body: 'Perfect, thanks.',
+          latest_fallback: null,
+          latest_emotes: [],
+        },
+      },
+      'modern',
+      { onOpenThread: vi.fn() }
+    );
+    await expect.poll(() => document.querySelector('.thread-summary')).not.toBeNull();
+    const card = getComputedStyle(document.querySelector('.thread-summary') as HTMLElement);
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--conversation-card)';
+    document.body.append(probe);
+    const expected = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+
+    expect(card.borderTopColor).toBe('rgba(0, 0, 0, 0)');
+    await expect.poll(() => card.backgroundColor).toBe(expected);
+  });
+}

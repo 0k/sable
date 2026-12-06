@@ -44,7 +44,7 @@
 {#snippet body()}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
-    class={['side-panel', { modal }]}
+    class={['side-panel', 'side-bar-surface', { modal }]}
     onkeydown={(event) => {
       if (modal || event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();

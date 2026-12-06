@@ -1752,7 +1752,7 @@
 
   .unread-float {
     backdrop-filter: var(--timeline-overlay-backdrop, none);
-    background: var(--timeline-overlay-container, var(--surface-container));
+    background: var(--timeline-overlay-container, var(--conversation-container));
     inset-block-start: 0;
     inset-inline: 0 var(--timeline-scrollbar-size);
     position: absolute;
@@ -1798,7 +1798,7 @@
 
   .timeline-foot {
     align-items: end;
-    background: var(--timeline-foot-background, var(--surface-container));
+    background: var(--timeline-foot-background, var(--conversation-container));
     display: flex;
     gap: var(--space-200);
     height: var(--timeline-foot-height);

@@ -32,6 +32,23 @@ html {
   --surface-var-container-line: #71717a;
   --surface-var-on-container: #27272a;
 
+  /* Conversation: the room and thread timelines and the space home, a shade
+     above the side bars; its composer and thread cards in between. */
+  --conversation-container: var(--bg-container);
+  --conversation-container-hover: var(--bg-container-hover);
+  --conversation-composer: #fafafa;
+  --conversation-card: #fafafa;
+  --conversation-card-hover: var(--bg-container-hover);
+
+  /* Side bars: the rail, the room list and the member panels. */
+  --side-bar-container: var(--surface-container);
+  --side-bar-container-hover: var(--surface-container-hover);
+  --side-bar-container-active: var(--surface-container-active);
+  --side-bar-container-line: var(--surface-container-line);
+
+  /* Dimmed headings need a little more ink on the grey of a side bar. */
+  --side-bar-dimmed-opacity: 0.65;
+
   /* Primary */
   --primary-main: #6e56cf;
   --primary-main-hover: #644ec1;
@@ -273,6 +290,20 @@ html {
     --surface-var-container-line: #363541;
     --surface-var-on-container: #bdb6ec;
 
+    /* Conversation: a shade below the side bars. */
+    --conversation-container: var(--surface-var-container);
+    --conversation-container-hover: var(--surface-var-container-hover);
+    --conversation-composer: var(--surface-var-container);
+    --conversation-card: var(--bg-container);
+    --conversation-card-hover: var(--bg-container-hover);
+
+    /* Side bars. */
+    --side-bar-container: var(--bg-container);
+    --side-bar-container-hover: var(--bg-container-hover);
+    --side-bar-container-active: var(--bg-container-active);
+    --side-bar-container-line: var(--bg-container-line);
+    --side-bar-dimmed-opacity: 0;
+
     /* Primary */
     --primary-main: #bdb6ec;
     --primary-main-hover: #a9a1e6;
@@ -359,6 +390,16 @@ html {
   --surface-var-container-active: #24232c;
   --surface-var-container-line: #363541;
   --surface-var-on-container: #bdb6ec;
+  --conversation-container: var(--surface-var-container);
+  --conversation-container-hover: var(--surface-var-container-hover);
+  --conversation-composer: var(--surface-var-container);
+  --conversation-card: var(--bg-container);
+  --conversation-card-hover: var(--bg-container-hover);
+  --side-bar-container: var(--bg-container);
+  --side-bar-container-hover: var(--bg-container-hover);
+  --side-bar-container-active: var(--bg-container-active);
+  --side-bar-container-line: var(--bg-container-line);
+  --side-bar-dimmed-opacity: 0;
   --primary-main: #bdb6ec;
   --primary-main-hover: #a9a1e6;
   --primary-main-active: #958be0;
@@ -770,6 +811,15 @@ code {
   :root {
     --font-size-input-min: 1rem;
   }
+}
+
+/* A side bar (the rail, the room list, a member panel) draws itself and
+   everything in it with the side-bar colours. */
+.side-bar-surface {
+  --bg-container: var(--side-bar-container);
+  --bg-container-hover: var(--side-bar-container-hover);
+  --bg-container-active: var(--side-bar-container-active);
+  --bg-container-line: var(--side-bar-container-line);
 }
 
 body {
