@@ -1026,7 +1026,8 @@
             "name-asc",
             "name-desc",
             "newest",
-            "oldest"
+            "oldest",
+            "last-seen"
           ],
           "default": "name-asc"
         },
@@ -2765,7 +2766,8 @@
             "name-asc",
             "name-desc",
             "newest",
-            "oldest"
+            "oldest",
+            "last-seen"
           ],
           "default": "name-asc"
         },

@@ -1,9 +1,15 @@
 import type { MemberView, MembershipView } from '#src/generated/protocol';
 
-export type MemberSort = 'name-asc' | 'name-desc' | 'newest' | 'oldest';
+export type MemberSort = 'name-asc' | 'name-desc' | 'newest' | 'oldest' | 'last-seen';
 export type MembershipFilter = 'join' | 'invite' | 'knock' | 'leave' | 'kick' | 'ban';
 
-export const MEMBER_SORTS: readonly MemberSort[] = ['name-asc', 'name-desc', 'newest', 'oldest'];
+export const MEMBER_SORTS: readonly MemberSort[] = [
+  'name-asc',
+  'name-desc',
+  'newest',
+  'oldest',
+  'last-seen',
+];
 export const MEMBERSHIP_FILTERS: readonly MembershipFilter[] = [
   'join',
   'invite',
@@ -22,6 +28,7 @@ export const MEMBER_SORT_LABELS: Record<MemberSort, string> = {
   'name-desc': 'common.sortNameDesc',
   newest: 'timeline.memberSortNewest',
   oldest: 'timeline.memberSortOldest',
+  'last-seen': 'timeline.memberSortLastSeen',
 };
 
 export const MEMBERSHIP_FILTER_LABELS: Record<MembershipFilter, string> = {
@@ -57,8 +64,22 @@ export function matchesFilter(member: MemberView, filter: MembershipFilter): boo
   return true;
 }
 
-function compare(sort: MemberSort): (left: MemberView, right: MemberView) => number {
+/** How long ago a member was last active, in milliseconds, or null when never seen. */
+export type LastSeen = (userId: string) => number | null;
+
+function compare(
+  sort: MemberSort,
+  lastSeen: LastSeen
+): (left: MemberView, right: MemberView) => number {
   switch (sort) {
+    case 'last-seen':
+      return (left, right) => {
+        const [leftAgo, rightAgo] = [lastSeen(left.user_id), lastSeen(right.user_id)];
+        if (leftAgo === rightAgo) return byName(left, right);
+        if (leftAgo === null) return 1;
+        if (rightAgo === null) return -1;
+        return leftAgo - rightAgo;
+      };
     case 'name-desc':
       return (left, right) => byName(right, left);
     case 'newest':
@@ -86,9 +107,10 @@ export function groupMembers(
   members: readonly MemberView[],
   sort: MemberSort,
   isOnline: (userId: string) => boolean,
-  alwaysListedFrom = DEFAULT_ALWAYS_LISTED_FROM
+  alwaysListedFrom = DEFAULT_ALWAYS_LISTED_FROM,
+  lastSeen: LastSeen = () => null
 ): MemberGroup[] {
-  const ordered = [...members].sort(compare(sort));
+  const ordered = [...members].sort(compare(sort, lastSeen));
   const listed = (member: MemberView): boolean =>
     member.power_level >= alwaysListedFrom || isOnline(member.user_id);
   const offline = ordered.filter((member) => !listed(member));
