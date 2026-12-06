@@ -7,6 +7,9 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { whenVisible } from '#lib/ui/when-visible.js';
   import { roleColorOnDark, roleColorOnLight } from '#lib/ui/primitives/readable-color.js';
+  import CategoryCaret from '#lib/ui/primitives/CategoryCaret.svelte';
+  import '#lib/ui/primitives/group-heading.css';
+  import { SvelteSet } from 'svelte/reactivity';
 
   import MemberIdentityRow from './MemberIdentityRow.svelte';
   import RoleTagIcon from './RoleTagIcon.svelte';
@@ -53,6 +56,14 @@
     count = $bindable(0),
     resultCount = $bindable(null),
   }: Props = $props();
+  const groupListId = $props.id();
+  /** Offline members start folded away; any group folds from its heading. */
+  const closedGroups = new SvelteSet<string>(['offline']);
+
+  function toggleGroup(key: string): void {
+    if (closedGroups.has(key)) closedGroups.delete(key);
+    else closedGroups.add(key);
+  }
   const core = useCoreClient();
   const presenceStore = usePresenceStore();
 
@@ -159,14 +170,25 @@
     {#each shown as group (group.key)}
       {@const tag = group.tag}
       {@const roleColor = preferences.colorNames ? tag.color : null}
-      <h3
-        class={['group-label', { tinted: roleColor }]}
-        style:--name-color-on-light={roleColorOnLight(roleColor)}
-        style:--name-color-on-dark={roleColorOnDark(roleColor)}
-      >
-        {#if tag.icon}<RoleTagIcon icon={tag.icon} class="group-icon" />{/if}{tag.name}
+      {@const closed = closedGroups.has(group.key)}
+      {@const listId = `${groupListId}-${group.key}`}
+      <h3 class="group-title">
+        <button
+          type="button"
+          class="group-heading"
+          aria-expanded={!closed}
+          aria-controls={listId}
+          onclick={() => toggleGroup(group.key)}
+        >
+          <CategoryCaret {closed} /><span
+            class={['group-label', 'group-heading-label', { tinted: roleColor }]}
+            style:--name-color-on-light={roleColorOnLight(roleColor)}
+            style:--name-color-on-dark={roleColorOnDark(roleColor)}
+            >{#if tag.icon}<RoleTagIcon icon={tag.icon} class="group-icon" />{/if}{tag.name}</span
+          >
+        </button>
       </h3>
-      <ul>
+      <ul id={listId} hidden={closed}>
         {#each group.members as member (member.user_id)}
           <li>
             <MemberIdentityRow
@@ -212,13 +234,12 @@
     padding: 0 0 var(--space-200);
   }
 
-  .group-label {
-    color: var(--surface-var-on-container);
-    font-size: var(--font-size-small);
-    font-weight: var(--font-weight-500);
-    line-height: var(--line-height-small);
+  .group-title {
     margin: 0;
-    padding: var(--space-200) var(--space-200) var(--space-100);
+  }
+
+  .group-heading {
+    height: var(--control-height-small);
   }
 
   .group-label.tinted {
