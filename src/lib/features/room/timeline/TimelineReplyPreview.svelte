@@ -1,6 +1,4 @@
 <script lang="ts">
-  import ReplyIcon from 'phosphor-svelte/lib/ArrowBendUpRightIcon';
-
   import type {
     MemberView,
     PerMessageProfileView,
@@ -98,7 +96,6 @@
       onJumpToEvent?.(reply.event_id);
     }}
   >
-    <ReplyIcon class="mirror-rtl reply-icon" />
     {@render copy()}
   </button>
 {/if}
@@ -115,19 +112,13 @@
     font: inherit;
     font-size: var(--font-size-small);
     gap: var(--space-200);
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     line-height: 1.4;
     margin: 0;
     margin-bottom: var(--space-100);
     padding: var(--space-100) var(--space-200);
     text-align: start;
     width: 100%;
-  }
-
-  .reply-preview :global(.reply-icon) {
-    color: var(--primary-main);
-    height: var(--icon-size-small);
-    width: var(--icon-size-small);
   }
 
   .reply-copy {
@@ -146,11 +137,6 @@
   .reply-compact {
     gap: var(--space-100);
     padding: 0;
-  }
-
-  .reply-compact :global(.reply-icon) {
-    height: var(--size-x50);
-    width: var(--size-x50);
   }
 
   .reply-compact .reply-body,
@@ -200,7 +186,7 @@
     align-items: start;
     background: var(--surface-var-container);
     color: var(--surface-var-on-container);
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     padding: var(--space-200) var(--space-300) var(--space-200)
       calc(var(--space-300) + var(--reply-accent-width));
     position: relative;
@@ -252,14 +238,8 @@
   }
 
   :global(.message.layout-bubble.own.align-own) .reply-preview {
-    grid-template-columns: minmax(0, 1fr) auto;
     text-align: end;
     width: auto;
-  }
-
-  :global(.message.layout-bubble.own.align-own) .reply-preview :global(.reply-icon) {
-    grid-column: 2;
-    grid-row: 1;
   }
 
   :global(.message.layout-bubble.own.align-own) .reply-connected {
