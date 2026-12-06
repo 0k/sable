@@ -61,6 +61,15 @@ test('member rows are as dense as room rows', async () => {
   expect(getComputedStyle(row).columnGap).toBe(`${String(0.5 * rem)}px`);
 });
 
+test('member rows span the list edge to edge with square corners', async () => {
+  const row = await renderMembers();
+  const list = row.closest('.member-groups') as HTMLElement;
+
+  expect(row.getBoundingClientRect().left).toBe(list.getBoundingClientRect().left);
+  expect(row.getBoundingClientRect().width).toBe(list.getBoundingClientRect().width);
+  expect(getComputedStyle(row).borderTopLeftRadius).toBe('0px');
+});
+
 test('member names have the weight of room names', async () => {
   const row = await renderMembers();
   const name = row.querySelector('.sender-identity-name') as HTMLElement;

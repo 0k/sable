@@ -209,7 +209,7 @@
   }
 
   .member-groups {
-    padding: 0 var(--space-200) var(--space-200);
+    padding: 0 0 var(--space-200);
   }
 
   .group-label {
@@ -240,6 +240,7 @@
   }
 
   :global(.member-identity-row.member) {
+    border-radius: 0;
     gap: var(--space-200);
     min-height: 2.25rem;
     padding: 0 var(--space-200);
