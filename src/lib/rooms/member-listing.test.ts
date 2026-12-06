@@ -23,6 +23,25 @@ const allOnline = (): boolean => true;
 const allOffline = (): boolean => false;
 
 describe('groupMembers', () => {
+  it('sorts by last seen, most recently active first, and people never seen last by name', () => {
+    const dan = member({ user_id: '@dan:e.org', display_name: 'Dan' });
+    const ago = new Map([
+      ['@bob:e.org', 5_000],
+      ['@cid:e.org', 60_000],
+    ]);
+    const names = groupMembers(
+      [amy, bob, cid, dan],
+      'last-seen',
+      allOffline,
+      1_000,
+      (userId) => ago.get(userId) ?? null
+    )
+      .flatMap((group) => group.members)
+      .map((entry) => entry.display_name);
+
+    expect(names).toEqual(['Bob', 'Cid', 'Amy', 'Dan']);
+  });
+
   it('groups by power level, highest first', () => {
     expect(groupMembers([amy, bob, cid], 'name-asc', allOnline)).toEqual([
       { key: '100', level: 100, members: [cid] },

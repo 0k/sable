@@ -5,7 +5,7 @@ import type {
   ProfilePropagationView,
 } from '#src/generated/protocol';
 import type { GifProviderSetting } from '#lib/gif/providers.js';
-import type { MemberSort } from '#lib/rooms/member-listing.js';
+import { MEMBER_SORTS, type MemberSort } from '#lib/rooms/member-listing.js';
 import type { RoomSort, SpaceSort } from '#lib/rooms/room-sort.js';
 import { SYSTEM_TIME_ZONE, timeZoneValues } from '#lib/ui/time-zones.js';
 import { languageValues, SYSTEM_LANGUAGE } from '#lib/locales.js';
@@ -411,7 +411,7 @@ const SETTINGS = {
   messageActionReactions: toggle(true, { account: true, device: true }),
   doubleTapReaction: text('❤️', { account: true }),
   hideTypingIndicators: toggle(false, { account: true }),
-  memberSort: choice<MemberSort>(['name-asc', 'name-desc', 'newest', 'oldest'], 'name-asc', {
+  memberSort: choice<MemberSort>(MEMBER_SORTS, 'name-asc', {
     account: true,
   }),
   roomSort: choice<RoomSort>(['recent', 'unread-first', 'name-asc', 'name-desc'], 'recent', {
