@@ -1,0 +1,40 @@
+/* The foldable heading of a group of rows: the room list sections and categories, and the
+   member list groups. A caret, then a small, bold, dimmed label. */
+.group-heading {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: var(--space-100);
+  padding: 0 var(--space-200);
+  text-align: start;
+  width: 100%;
+}
+
+.group-heading:focus-visible {
+  background: var(--bg-container-hover);
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (any-hover: hover) and (any-pointer: fine) {
+  .group-heading:hover {
+    background: var(--bg-container-hover);
+  }
+}
+
+.group-heading .category-caret,
+.group-heading-label {
+  opacity: var(--opacity-p200);
+}
+
+.group-heading-label {
+  color: var(--bg-on-container);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-small);
+  margin: 0;
+}
