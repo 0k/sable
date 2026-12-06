@@ -41,7 +41,7 @@ afterEach(async () => {
   document.documentElement.style.removeProperty('--safe-area-inset-left');
   document.documentElement.style.removeProperty('--safe-area-inset-right');
   document.documentElement.style.removeProperty('--safe-area-inset-bottom');
-  localStorage.removeItem('sable-room-navigation-width');
+  localStorage.removeItem('sable-room-navigation-width-rem');
   await page.viewport(414, 800);
 });
 
@@ -135,15 +135,15 @@ test('the room navigation width set from the keyboard is restored on the next lo
   await page.viewport(1280, 900);
   const first = await render(Harness, { core: shellCore });
   const handle = first.getByRole('slider', { name: 'Resize rooms' });
-  await expect.element(handle).toHaveAttribute('aria-valuenow', '288');
+  await expect.element(handle).toHaveAttribute('aria-valuenow', '18');
 
   (handle.element() as HTMLElement).focus();
   await userEvent.keyboard('{ArrowRight}');
-  await expect.element(handle).toHaveAttribute('aria-valuenow', '368');
+  await expect.element(handle).toHaveAttribute('aria-valuenow', '23');
   await first.unmount();
 
   const second = await render(Harness, { core: shellCore });
   await expect
     .element(second.getByRole('slider', { name: 'Resize rooms' }))
-    .toHaveAttribute('aria-valuenow', '368');
+    .toHaveAttribute('aria-valuenow', '23');
 });
