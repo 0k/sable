@@ -569,3 +569,13 @@ test('right-clicking a message closes the reaction picker it left open', async (
   await expect.poll(() => document.querySelector('.message-menu')).not.toBeNull();
   await expect.poll(() => document.querySelector('.reaction-picker')).toBeNull();
 });
+
+for (const layout of ['modern', 'compact'] as const) {
+  test(`the sender name heading a message is bold in the ${layout} layout`, async () => {
+    await mountItem(message('bold-name', '@alice:example.test', 'Alice'), layout);
+
+    await expect.poll(() => document.querySelector('.sender-identity-name')).not.toBeNull();
+    const name = document.querySelector('.sender-identity-name') as HTMLElement;
+    expect(getComputedStyle(name).fontWeight).toBe('700');
+  });
+}
