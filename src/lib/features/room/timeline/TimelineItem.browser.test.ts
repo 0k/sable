@@ -579,3 +579,18 @@ for (const layout of ['modern', 'compact'] as const) {
     expect(getComputedStyle(name).fontWeight).toBe('700');
   });
 }
+
+test('a date divider keeps only a quarter rem above and below its line', async () => {
+  await mountItem(
+    withRowFields({
+      ...message('day', '@alice:example.test', 'Alice'),
+      event_id: null,
+      content: { kind: 'date_divider', timestamp: 0 },
+    })
+  );
+
+  await expect.poll(() => document.querySelector('.date-divider')).not.toBeNull();
+  const divider = getComputedStyle(document.querySelector('.date-divider') as HTMLElement);
+  const quarterRem = `${String(Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 4)}px`;
+  expect([divider.paddingTop, divider.paddingBottom]).toEqual([quarterRem, quarterRem]);
+});
