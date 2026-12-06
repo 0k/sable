@@ -594,3 +594,37 @@ test('a date divider keeps only a quarter rem above and below its line', async (
   const quarterRem = `${String(Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 4)}px`;
   expect([divider.paddingTop, divider.paddingBottom]).toEqual([quarterRem, quarterRem]);
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`a hovered message is shaded with the conversation hover on the ${scheme} theme`, async () => {
+    await commands.emulateColorScheme(scheme);
+    const screen = await mountItem(message('hovered', '@alice:example.test', 'Alice'));
+    const article = document.querySelector('article.message') as HTMLElement;
+    await userEvent.hover(screen.getByText('Message from Alice'));
+
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--conversation-container-hover)';
+    document.body.append(probe);
+    const expected = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(expected).not.toBe('rgba(0, 0, 0, 0)');
+    await expect.poll(() => getComputedStyle(article).backgroundColor).toBe(expected);
+  });
+}
+
+test('on the dark theme the conversation is darker than the side bars', async () => {
+  await commands.emulateColorScheme('dark');
+  const lightness = (variable: string): number => {
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = `var(${variable})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(color, variable).not.toBe('rgba(0, 0, 0, 0)');
+    const channels = color.match(/\d+/g)?.slice(0, 3) ?? [];
+    expect(channels).toHaveLength(3);
+    return channels.reduce((sum, channel) => sum + Number(channel), 0);
+  };
+
+  expect(lightness('--conversation-container')).toBeLessThan(lightness('--bg-container'));
+});

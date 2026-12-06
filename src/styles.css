@@ -32,6 +32,10 @@ html {
   --surface-var-container-line: #71717a;
   --surface-var-on-container: #27272a;
 
+  /* Conversation: the room and thread timelines, on the surface. */
+  --conversation-container: var(--surface-container);
+  --conversation-container-hover: var(--surface-container-hover);
+
   /* Primary */
   --primary-main: #6e56cf;
   --primary-main-hover: #644ec1;
@@ -273,6 +277,10 @@ html {
     --surface-var-container-line: #363541;
     --surface-var-on-container: #bdb6ec;
 
+    /* Conversation: a shade below the side bars, as on the light theme. */
+    --conversation-container: var(--surface-var-container);
+    --conversation-container-hover: var(--surface-var-container-hover);
+
     /* Primary */
     --primary-main: #bdb6ec;
     --primary-main-hover: #a9a1e6;
@@ -359,6 +367,8 @@ html {
   --surface-var-container-active: #24232c;
   --surface-var-container-line: #363541;
   --surface-var-on-container: #bdb6ec;
+  --conversation-container: var(--surface-var-container);
+  --conversation-container-hover: var(--surface-var-container-hover);
   --primary-main: #bdb6ec;
   --primary-main-hover: #a9a1e6;
   --primary-main-active: #958be0;
