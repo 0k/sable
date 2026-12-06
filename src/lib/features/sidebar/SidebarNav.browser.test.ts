@@ -1,5 +1,5 @@
 import { CircleIcon } from 'phosphor-svelte';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -40,6 +40,13 @@ test('the quick tools move to the rail while the bottom bar does not fit', async
     progress: undefined,
     dismiss: () => {},
   };
+  // A theme with larger tools: the compact default bar fits down to the collapse width.
+  const theme = document.head.appendChild(document.createElement('style'));
+  theme.textContent =
+    '.sidebar .desktop-tools .desktop-tool { width: 2.625rem; height: 2.625rem; }';
+  onTestFinished(() => {
+    theme.remove();
+  });
   const screen = await render(Harness, {
     core,
     alerts: [pendingAlert],
@@ -59,4 +66,20 @@ test('the quick tools move to the rail while the bottom bar does not fit', async
 
   await expect.element(handle).toHaveAttribute('aria-valuenow', '19.5');
   await expect.poll(quickToolsPlace).toBe('bottom bar');
+});
+
+test('the bottom bar is a compact row of unoutlined buttons', async () => {
+  const screen = await render(Harness, { core });
+  await expect.element(screen.getByRole('link', { name: 'Inbox' })).toBeVisible();
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const bar = document.querySelector('.desktop-tools') as HTMLElement;
+
+  expect(bar.getBoundingClientRect().height).toBe(3 * rem);
+  const tools = [...bar.querySelectorAll<HTMLElement>('.desktop-tool')];
+  expect(tools.length).toBeGreaterThanOrEqual(4);
+  for (const tool of tools) {
+    const box = tool.getBoundingClientRect();
+    expect([box.width, box.height]).toEqual([2 * rem, 2 * rem]);
+    expect(getComputedStyle(tool).borderTopColor).toBe('rgba(0, 0, 0, 0)');
+  }
 });

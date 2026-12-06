@@ -182,9 +182,8 @@
           {...tooltipProps}
           {...props}
           type="button"
-          class="quick-tool nav-tab nav-tab-outlined selection-open selection-layer {mode ===
-          'compact'
-            ? 'compact-tool nav-tab-side'
+          class="quick-tool nav-tab selection-open selection-layer {mode === 'compact'
+            ? 'compact-tool nav-tab-side nav-tab-outlined'
             : 'desktop-tool nav-tab-bottom'}"
           aria-label={i18n.t('nav.switchAccount')}
         >
