@@ -94,12 +94,14 @@
     type SpaceTreeSpace,
   } from './space-tree.js';
   import { unreadLabel } from './unread-label.js';
+  import { overlayScrollbar } from '#lib/ui/overlay-scrollbar.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
   import '#lib/ui/primitives/group-heading.css';
 
   const ESTIMATED_ROW_HEIGHT = 36;
   const OVERSCAN_ROWS = 10;
   const WARM_DWELL_MS = 300;
+  let scrollThumb = $state<HTMLElement>();
   let contextRoom = $state.raw<RoomListItemView | null>(null);
   let contextParentSpaceId = $state<string | null>(null);
   let contextAnchor = $state.raw<HTMLElement | CursorAnchor | null>(null);
@@ -941,7 +943,13 @@
     </div>
   {/snippet}
 
-  <div class="room-nav-content" {@attach rowWindow.scroller} {@attach scrollHint}>
+  <div class="overlay-scrollbar-thumb" aria-hidden="true" bind:this={scrollThumb}></div>
+  <div
+    class="room-nav-content scrollbar-hidden"
+    {@attach rowWindow.scroller}
+    {@attach scrollHint}
+    {@attach overlayScrollbar(scrollThumb)}
+  >
     {#if collapsed}
       <RoomNavActions {pathname} {activeSpace} {collapsed} {onNavigate} />
     {/if}
@@ -1209,6 +1217,7 @@
     flex-direction: column;
     min-height: 0;
     min-width: 0;
+    position: relative;
   }
 
   p {
