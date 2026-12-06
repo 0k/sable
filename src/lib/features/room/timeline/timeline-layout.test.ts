@@ -117,3 +117,9 @@ test('each spacing preset sets its own row padding, down to none', () => {
   expect(padding('cozy')).toBe('var(--space-100)');
   expect(padding('roomy')).toBe('var(--space-200)');
 });
+
+test('a new sender starts a quarter rem below the previous message, whatever the spacing', () => {
+  for (const spacing of ['none', 'compact', 'cozy', 'roomy'] as const) {
+    expect(timelineLayoutStyle(spacing)).toContain('--timeline-group-gap:var(--space-100)');
+  }
+});
