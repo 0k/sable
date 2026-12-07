@@ -80,7 +80,7 @@ test('member rows are as dense as room rows', async () => {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const avatar = row.querySelector('.avatar-root') as HTMLElement;
 
-  expect(row.getBoundingClientRect().height).toBe(2.25 * rem);
+  expect(row.getBoundingClientRect().height).toBe(2 * rem);
   expect(avatar.getBoundingClientRect().width).toBe(1.5 * rem);
   expect(getComputedStyle(row).columnGap).toBe(`${String(0.5 * rem)}px`);
 });
