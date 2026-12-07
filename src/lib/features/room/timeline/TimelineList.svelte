@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { scrollHint } from '#lib/ui/scroll-hint.js';
   import { page } from '$app/state';
   import { onDestroy, tick, untrack, type Snippet } from 'svelte';
   import { on } from 'svelte/events';
@@ -1419,6 +1420,7 @@
         {@attach mountWindow}
         {@attach feedItems}
         {@attach userScrollMarker}
+        {@attach scrollHint}
         {@attach scrollLock(scrollLocked || menuOpen)}
         {@attach dismissKeyboardOnScroll}
         {@attach keepKeyboardOnTap}
