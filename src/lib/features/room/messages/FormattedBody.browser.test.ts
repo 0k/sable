@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('#lib/core/context.js');
@@ -27,4 +28,41 @@ test.each(['em', 'i'])('custom emoji slant inside %s', async (tag) => {
   const skew = new DOMMatrix(getComputedStyle(italic.element()).transform);
   expect(skew.c).toBeCloseTo(Math.tan((-10 * Math.PI) / 180));
   expect(getComputedStyle(plain.element()).transform).toBe('none');
+});
+
+/** `[r, g, b, alpha]`, from `rgb()`/`rgba()` or the `color(srgb …)` that `color-mix()` gives. */
+function rgba(color: string): number[] {
+  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
+  if (srgb) {
+    const channels = srgb.slice(1, 4).map((channel) => Math.round(Number(channel) * 255));
+    return [...channels, Number(srgb.at(4) ?? 1)];
+  }
+  const values = (color.match(/[\d.]+/g) ?? []).map(Number);
+  return [...values.slice(0, 3), values.at(3) ?? 1];
+}
+
+test('inline code is grey text on a faint grey background', async () => {
+  const screen = await render(FormattedBody, { html: '<p>Run <code>ls</code> now</p>' });
+  const code = screen.getByText('ls').element();
+  const probe = document.body.appendChild(document.createElement('span'));
+  probe.style.color = 'var(--surface-on-container)';
+  const text = rgba(getComputedStyle(probe).color).slice(0, 3);
+  probe.remove();
+
+  // The text colour, dimmed: no tint of its own.
+  expect(rgba(getComputedStyle(code).color)).toEqual([...text, 0.8]);
+  expect(rgba(getComputedStyle(code).backgroundColor)).toEqual([...text, 0.07]);
+});
+
+test('linked inline code keeps the link colour and is underlined only on hover', async () => {
+  const screen = await render(FormattedBody, {
+    html: '<p><a href="https://example.org"><code>synapse</code></a></p>',
+  });
+  const link = screen.getByRole('link', { name: 'synapse' });
+  const code = screen.getByText('synapse').element();
+
+  expect(getComputedStyle(link.element()).textDecorationLine).toBe('none');
+  expect(getComputedStyle(code).color).toBe(getComputedStyle(link.element()).color);
+  await userEvent.hover(link);
+  await expect.poll(() => getComputedStyle(link.element()).textDecorationLine).toBe('underline');
 });
