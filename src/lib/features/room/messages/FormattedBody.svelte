@@ -891,11 +891,13 @@
     padding-inline-start: var(--space-200);
   }
 
+  /* Grey, from the text colour: inline code reads as verbatim text, not as a highlight. */
   .formatted-body :global(code:not(pre code)) {
-    background: var(--surface-var-container);
-    border: var(--border-width) solid var(--surface-var-container-line);
+    background: color-mix(in srgb, var(--surface-on-container) 7%, transparent);
+    border: var(--border-width) solid
+      color-mix(in srgb, var(--surface-on-container) 12%, transparent);
     border-radius: var(--radii-300);
-    color: var(--surface-var-on-container);
+    color: color-mix(in srgb, var(--surface-on-container) 80%, transparent);
     font-family: var(--font-family-mono);
     font-size: var(--inline-code-scale);
     font-variant-ligatures: none;
@@ -910,6 +912,19 @@
     margin: var(--space-100) 0;
     overflow: hidden;
     position: relative;
+  }
+
+  /* Linked code keeps the link colour, and its underline only shows on hover. */
+  .formatted-body :global(a:has(> code)) {
+    text-decoration: none;
+  }
+
+  .formatted-body :global(a:has(> code):hover) {
+    text-decoration: underline;
+  }
+
+  .formatted-body :global(a > code:not(pre code)) {
+    color: inherit;
   }
 
   /* An expanded block never scrolls vertically: a scroller there would swallow
