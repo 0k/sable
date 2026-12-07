@@ -1095,7 +1095,7 @@
     align-items: center;
     display: flex;
     flex-direction: column;
-    gap: var(--space-300);
+    gap: var(--space-150);
     list-style: none;
     margin: 0;
     padding: var(--space-300) 0 var(--space-200);
