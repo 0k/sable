@@ -527,7 +527,7 @@ html {
   --layer-notify: 6000;
   --layer-chrome: 7000;
   --page-gutter: var(--space-300);
-  --navigation-rail-width: 4.125rem;
+  --navigation-rail-width: 3.125rem;
   --sidebar-footer-height: 2.5rem;
   --timeline-row-gap: var(--space-300);
   --timeline-row-padding: var(--space-100);

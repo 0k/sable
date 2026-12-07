@@ -61,3 +61,33 @@ test('a closed folder shows its icon', async () => {
     .poll(() => folder.element().querySelector('img')?.getBoundingClientRect().height ?? 0)
     .toBeGreaterThan(0);
 });
+
+test('the rail is 3.125rem wide, its icons 0.375rem apart, the current mark clear of its icon', async () => {
+  await page.viewport(1280, 800);
+  await render(
+    NavigationRail,
+    {
+      pathname: '/space/!a%3Aexample.org',
+      spaces: [space('!a:example.org', 'Alpha'), space('!b:example.org', 'Beta')],
+      unreadFor: roomUnread,
+    },
+    { wrapper: TooltipProvider }
+  );
+  const alpha = page.getByRole('treeitem', { name: 'Alpha' });
+  await expect.element(alpha).toHaveAttribute('aria-current', 'page');
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const rail = (document.querySelector('.rail') as HTMLElement).getBoundingClientRect();
+  const [first, second] = [alpha, page.getByRole('treeitem', { name: 'Beta' })].map((item) =>
+    item.element().getBoundingClientRect()
+  );
+
+  expect(rail.width).toBe(3.125 * rem);
+  expect(second.top - first.bottom).toBe(0.375 * rem);
+
+  // The mark sits at the rail edge; as current it widens, and must still clear the icon.
+  const mark = getComputedStyle(alpha.element(), '::before');
+  const left = first.left + Number.parseFloat(mark.left);
+  const right = left + Number.parseFloat(mark.width) * new DOMMatrix(mark.transform).a;
+  expect(left).toBeGreaterThanOrEqual(rail.left - 1);
+  expect(right).toBeLessThan(first.left);
+});
