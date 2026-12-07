@@ -496,3 +496,14 @@ test('a space header links its name to the lobby, with a small lock right after 
   );
   expect(lock.getBoundingClientRect().width).toBe(14);
 });
+
+test('room rows are 2rem tall, like member rows', async () => {
+  roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
+  await mountNav({ width: 18 });
+  await expect.poll(() => document.querySelector('.room-list .room-row')).not.toBeNull();
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+  expect(
+    (document.querySelector('.room-list .room-row') as HTMLElement).getBoundingClientRect().height
+  ).toBe(2 * rem);
+});
