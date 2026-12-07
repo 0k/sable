@@ -99,7 +99,7 @@
   import { scrollHint } from '#lib/ui/scroll-hint.js';
   import '#lib/ui/primitives/group-heading.css';
 
-  const ESTIMATED_ROW_HEIGHT = 36;
+  const ESTIMATED_ROW_HEIGHT = 32;
   const OVERSCAN_ROWS = 10;
   const WARM_DWELL_MS = 300;
   let scrollThumb = $state<HTMLElement>();
@@ -1595,7 +1595,7 @@
     }
 
     .room-row {
-      min-height: 2.25rem;
+      min-height: 2rem;
     }
 
     .room-category {
