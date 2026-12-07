@@ -59,10 +59,12 @@
 .nav-tab-side::before {
   border-radius: 0 var(--radii-300) var(--radii-300) 0;
   height: 1.5rem;
-  inset-inline-start: -13.5px;
+
+  /* At the rail edge, whatever the rail width; thin enough to clear the icon when widened. */
+  inset-inline-start: calc((var(--avatar-size-400) - var(--navigation-rail-width)) / 2);
   transform: scaleY(0.67);
   transform-origin: center left;
-  width: 5px;
+  width: 2px;
 }
 
 .nav-tab-side:hover::before {
