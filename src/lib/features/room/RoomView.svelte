@@ -1372,14 +1372,11 @@
     }
 
     .composer-dock {
-      --composer-band: calc(var(--sidebar-footer-height) - 2 * var(--space-300));
-
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
       margin-block-start: calc(-1 * var(--composer-tuck));
-      min-height: var(--sidebar-footer-height);
       padding-block: var(--space-300);
     }
   }
