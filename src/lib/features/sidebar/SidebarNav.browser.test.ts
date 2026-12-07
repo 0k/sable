@@ -74,7 +74,7 @@ test('the bottom bar is a compact row of unoutlined buttons', async () => {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   const bar = document.querySelector('.desktop-tools') as HTMLElement;
 
-  expect(bar.getBoundingClientRect().height).toBe(3 * rem);
+  expect(bar.getBoundingClientRect().height).toBe(2.5 * rem);
   const tools = [...bar.querySelectorAll<HTMLElement>('.desktop-tool')];
   expect(tools.length).toBeGreaterThanOrEqual(4);
   for (const tool of tools) {
