@@ -246,15 +246,19 @@
 </PanelHeader>
 
 <style>
+  /* One line: the name, then the topic, which gives way first. */
   .room-identity {
-    display: grid;
+    align-items: baseline;
+    display: flex;
     flex: 1;
+    gap: var(--space-200);
     min-width: 0;
   }
 
   .room-title {
     align-items: center;
     display: flex;
+    flex: 0 1 auto;
     gap: var(--space-150);
     min-width: 0;
   }
@@ -288,10 +292,12 @@
     border: 0;
     color: var(--surface-var-on-container);
     cursor: pointer;
+    flex: 1 1 0;
     font: inherit;
     font-size: var(--font-size-small);
     line-height: var(--line-height-small);
     margin: 0;
+    min-width: 0;
     overflow: hidden;
     padding: 0;
     text-align: start;
@@ -311,6 +317,11 @@
 
   .room-avatar {
     display: none;
+  }
+
+  /* As tall as the header buttons, so the header stays at its height. */
+  .room-avatar :global(.avatar-root) {
+    --avatar-size: var(--control-height-300);
   }
 
   .voice-chip {
