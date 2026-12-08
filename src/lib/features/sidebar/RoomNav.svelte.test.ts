@@ -1794,7 +1794,14 @@ test('a bridged room carries its network on the avatar, a native one does not', 
       room_id: '!discord:example.org',
       name: 'Friend',
       is_direct: true,
-      bridge: { network: 'Discord', avatar_url: 'mxc://example.org/discord' },
+      bridge: {
+        network: 'Discord',
+        avatar_url: 'mxc://example.org/discord',
+        features_known: false,
+        delete_chat: false,
+        block_user: false,
+        leave_supported: false,
+      },
     }),
     makeRoom({ room_id: '!native:example.org', name: 'Native', is_direct: true }),
   ];
@@ -1815,7 +1822,14 @@ test('bridge badges leave the room icons when the preference is off', async () =
       room_id: '!discord:example.org',
       name: 'Friend',
       is_direct: true,
-      bridge: { network: 'Discord', avatar_url: null },
+      bridge: {
+        network: 'Discord',
+        avatar_url: null,
+        features_known: false,
+        delete_chat: false,
+        block_user: false,
+        leave_supported: false,
+      },
     }),
   ];
   await mountNav();
@@ -1848,7 +1862,14 @@ test('a space can hide bridge badges on its rooms for every member', async () =>
     makeRoom({
       room_id: '!leaf:example.org',
       name: 'Leaf',
-      bridge: { network: 'Discord', avatar_url: null },
+      bridge: {
+        network: 'Discord',
+        avatar_url: null,
+        features_known: false,
+        delete_chat: false,
+        block_user: false,
+        leave_supported: false,
+      },
     }),
   ];
   listSections(sectionView('!root:example.org', { rooms: ['!leaf:example.org'] }));

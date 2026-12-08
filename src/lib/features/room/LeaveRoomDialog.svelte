@@ -10,6 +10,8 @@
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
 
   import { spaceLeaveOrder } from '#lib/model/model.js';
+  import { roomLeaveAction } from './room-exit-actions.js';
+  import { useRoomExitView } from './room-exit-view.svelte.js';
 
   interface Props {
     open: boolean;
@@ -28,6 +30,11 @@
     void roomId;
     return [];
   });
+  const getExitRoom = useRoomExitView(
+    () => room,
+    () => open
+  );
+  let leaveAction = $derived(roomLeaveAction(getExitRoom()));
 
   let children = $derived(
     room?.room_kind === 'space' ? spaceLeaveOrder(roomList.rooms, room.room_id) : null
@@ -85,10 +92,10 @@
   }
 </script>
 
-<DialogFrame {open} {onOpenChange} variant="verification" label={i18n.t('room.leaveConfirm')}>
+<DialogFrame {open} {onOpenChange} variant="verification" label={leaveAction.confirm}>
   <div class="leave">
-    <h2>{i18n.t('room.leaveTitle', { name: room?.name ?? room?.room_id ?? '' })}</h2>
-    <p class="explain">{i18n.t('room.leaveBody')}</p>
+    <h2>{leaveAction.title}</h2>
+    <p class="explain">{leaveAction.body}</p>
     {#if childrenWarning}
       <p class="explain">{childrenWarning}</p>
     {/if}
@@ -111,8 +118,12 @@
           {i18n.t('room.leaveAllConfirm')}
         </Button>
       {/if}
-      <Button variant="danger" loading={leaving} onclick={() => leave(false)}>
-        {i18n.t('room.leaveConfirm')}
+      <Button
+        variant={leaveAction.destructive ? 'danger' : 'primary'}
+        loading={leaving}
+        onclick={() => leave(false)}
+      >
+        {leaveAction.confirm}
       </Button>
     </DialogActions>
   </div>
