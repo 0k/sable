@@ -58,7 +58,7 @@ pub struct RoomInfo {
     pub avatar_override: Option<String>,
     /// Read once per row, then by `refresh_media_previews` when the room's account data changes.
     pub media_previews: Option<MediaPreviewsView>,
-    /// Read once per row, as a bridge sets it when it creates the room.
+    /// Refreshed when sync delivers a bridge metadata or capability event.
     pub bridge: Option<BridgeView>,
     pub latest_sender: Option<LatestSender>,
     pub group_members: Vec<GroupMemberView>,
@@ -558,11 +558,46 @@ pub async fn listless_room_list_item(
     rules: &Ruleset,
     nicknames: &crate::nicknames::Nicknames,
 ) -> RoomListItemView {
+    listless_room_list_item_with_session(room, rules, nicknames, None).await
+}
+
+pub(crate) async fn listless_room_list_item_with_session(
+    room: Room,
+    rules: &Ruleset,
+    nicknames: &crate::nicknames::Nicknames,
+    session: Option<&crate::SignedIn>,
+) -> RoomListItemView {
     if room.cached_display_name().is_none() {
         let _ = room.display_name().await;
     }
     let item = RoomListItem::from(room);
-    let cache = HashMap::from([(item.room_id().to_owned(), room_info(&item, None).await)]);
+    let mut info = room_info(&item, None).await;
+    if let Some(session) = session
+        && let Some(bridge) = info.bridge.as_mut().filter(|bridge| !bridge.features_known)
+        && let Some((_, key)) = room_bridge_metadata(&item).await
+    {
+        for key in bridge_feature_keys(&key) {
+            match session
+                .room_state_event_content(
+                    item.room_id().to_owned(),
+                    BRIDGE_FEATURES_EVENT.to_owned(),
+                    key.to_owned(),
+                )
+                .await
+            {
+                Ok(Some(content)) => {
+                    apply_bridge_features(bridge, bridge_feature_content(&content));
+                    break;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::debug!(?error, "bridge capabilities unavailable");
+                    break;
+                }
+            }
+        }
+    }
+    let cache = HashMap::from([(item.room_id().to_owned(), info)]);
     room_list_item(&item, &cache, rules, nicknames)
 }
 
@@ -583,7 +618,41 @@ pub fn predecessor(room: &Room) -> Option<PredecessorRoomView> {
 }
 
 /// The stable type first, then the name bridges used before MSC2346.
-const BRIDGE_EVENT_TYPES: [&str; 2] = ["m.bridge", "uk.half-shot.bridge"];
+pub(crate) const BRIDGE_EVENT_TYPES: [&str; 2] = ["m.bridge", "uk.half-shot.bridge"];
+pub(crate) const BRIDGE_FEATURES_EVENT: &str = "com.beeper.room_features";
+
+fn bridge_features(event: Option<&str>) -> Option<(bool, bool, bool)> {
+    let event: serde_json::Value = serde_json::from_str(event?).ok()?;
+    if event.pointer("/unsigned/redacted_because").is_some() {
+        return None;
+    }
+    bridge_feature_content(event.get("content")?)
+}
+
+fn bridge_feature_content(content: &serde_json::Value) -> Option<(bool, bool, bool)> {
+    #[derive(serde::Deserialize)]
+    struct Features {
+        #[serde(default)]
+        delete_chat: bool,
+        #[serde(default)]
+        block_user: bool,
+        #[serde(default)]
+        member_actions: HashMap<String, i64>,
+    }
+
+    if !content.is_object() {
+        return None;
+    }
+    let features = <Features as serde::Deserialize>::deserialize(content).ok()?;
+    Some((
+        features.delete_chat,
+        features.block_user,
+        features
+            .member_actions
+            .get("leave")
+            .is_some_and(|level| *level >= 1),
+    ))
+}
 
 fn bridge_view(event: &str) -> Option<BridgeView> {
     let event: serde_json::Value = serde_json::from_str(event).ok()?;
@@ -603,10 +672,14 @@ fn bridge_view(event: &str) -> Option<BridgeView> {
             .or_else(|| text("protocol", "id"))?
             .to_owned(),
         avatar_url: avatar("protocol").map(str::to_owned),
+        features_known: false,
+        delete_chat: false,
+        block_user: false,
+        leave_supported: false,
     })
 }
 
-async fn room_bridge(room: &Room) -> Option<BridgeView> {
+async fn room_bridge_metadata(room: &Room) -> Option<(BridgeView, String)> {
     for event_type in BRIDGE_EVENT_TYPES {
         let Ok(events) = room
             .get_state_events(StateEventType::from(event_type))
@@ -614,17 +687,62 @@ async fn room_bridge(room: &Room) -> Option<BridgeView> {
         else {
             continue;
         };
-        if let Some(bridge) = events.iter().find_map(|event| {
+        if let Some(metadata) = events.iter().find_map(|event| {
             let json = match event {
                 RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
                 RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
             };
-            bridge_view(json.get())
+            let bridge = bridge_view(json.get())?;
+            let key = event_state_key(json.get())?;
+            Some((bridge, key))
         }) {
-            return Some(bridge);
+            return Some(metadata);
         }
     }
     None
+}
+
+fn bridge_feature_keys(state_key: &str) -> impl Iterator<Item = &str> {
+    // Mautrix uses the bridge metadata's key, which can itself be empty.
+    std::iter::once(state_key).chain((!state_key.is_empty()).then_some(""))
+}
+
+const fn apply_bridge_features(bridge: &mut BridgeView, features: Option<(bool, bool, bool)>) {
+    if let Some((delete_chat, block_user, leave_supported)) = features {
+        bridge.features_known = true;
+        bridge.delete_chat = delete_chat;
+        bridge.block_user = block_user;
+        bridge.leave_supported = leave_supported;
+    }
+}
+
+/// Store-only: used both by bulk enrichment and by sync-driven row refresh.
+pub(crate) async fn room_bridge(room: &Room) -> Option<BridgeView> {
+    let (mut bridge, state_key) = room_bridge_metadata(room).await?;
+    for key in bridge_feature_keys(&state_key) {
+        if let Ok(Some(event)) = room
+            .get_state_event(StateEventType::from(BRIDGE_FEATURES_EVENT), key)
+            .await
+        {
+            let json = match &event {
+                RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
+                RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
+            };
+            apply_bridge_features(&mut bridge, bridge_features(Some(json.get())));
+            break;
+        }
+    }
+    Some(bridge)
+}
+
+fn event_state_key(event: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct StateKey {
+        state_key: String,
+    }
+    serde_json::from_str::<StateKey>(event)
+        .ok()
+        .map(|event| event.state_key)
 }
 
 async fn room_info(room: &Room, previous: Option<&RoomInfo>) -> RoomInfo {
@@ -971,6 +1089,37 @@ mod tests {
     use crate::protocol::{NotificationModeView, NotificationSettingsView};
 
     #[test]
+    fn bridge_features_distinguish_unsupported_leave_from_unknown_capabilities() {
+        assert_eq!(
+            bridge_features(Some(
+                r#"{"content":{"delete_chat":true,"block_user":true,"member_actions":{"leave":2}}}"#
+            )),
+            Some((true, true, true))
+        );
+        for leave in [-2, -1, 0] {
+            let event = serde_json::json!({"content": {"member_actions": {"leave": leave}}});
+            assert_eq!(
+                bridge_features(Some(&event.to_string())),
+                Some((false, false, false))
+            );
+        }
+        assert_eq!(
+            bridge_features(Some(r#"{"content":{}}"#)),
+            Some((false, false, false))
+        );
+        assert_eq!(bridge_features(None), None);
+        for invalid in [
+            "{",
+            r#"{"content":[]}"#,
+            r#"{"content":{"delete_chat":"yes"}}"#,
+            r#"{"content":{"member_actions":{"leave":"2"}}}"#,
+            r#"{"content":{},"unsigned":{"redacted_because":{}}}"#,
+        ] {
+            assert_eq!(bridge_features(Some(invalid)), None);
+        }
+    }
+
+    #[test]
     fn a_bridge_names_its_network_and_only_an_mxc_avatar() {
         let event = |protocol: serde_json::Value| {
             serde_json::json!({"type": "m.bridge", "content": {"protocol": protocol}}).to_string()
@@ -984,6 +1133,10 @@ mod tests {
             Some(BridgeView {
                 network: "Discord".to_owned(),
                 avatar_url: Some("mxc://example.org/discord".to_owned()),
+                features_known: false,
+                delete_chat: false,
+                block_user: false,
+                leave_supported: false,
             })
         );
         assert_eq!(
@@ -994,6 +1147,10 @@ mod tests {
             Some(BridgeView {
                 network: "whatsapp".to_owned(),
                 avatar_url: None,
+                features_known: false,
+                delete_chat: false,
+                block_user: false,
+                leave_supported: false,
             })
         );
         assert_eq!(
@@ -1014,6 +1171,10 @@ mod tests {
             Some(BridgeView {
                 network: "discord".to_owned(),
                 avatar_url: None,
+                features_known: false,
+                delete_chat: false,
+                block_user: false,
+                leave_supported: false,
             })
         );
     }

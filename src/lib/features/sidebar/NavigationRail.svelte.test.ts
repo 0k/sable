@@ -968,7 +968,14 @@ test('a space marked as bridged carries the network of its rooms', async () => {
   listed.push({
     ...space('!child:example.org', 'Child'),
     room_kind: null,
-    bridge: { network: 'Discord', avatar_url: 'mxc://example.org/discord' },
+    bridge: {
+      network: 'Discord',
+      avatar_url: 'mxc://example.org/discord',
+      features_known: false,
+      delete_chat: false,
+      block_user: false,
+      leave_supported: false,
+    },
   });
   setBridgedSpace('!a:example.org', true);
   onTestFinished(() => {

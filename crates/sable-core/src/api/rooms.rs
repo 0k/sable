@@ -189,6 +189,8 @@ impl SessionHandler for OpenParams {
 pub struct ListItemParams {
     #[cfg_attr(feature = "typegen", specta(type = String))]
     pub room_id: OwnedRoomId,
+    #[serde(default)]
+    pub include_bridge_features: bool,
 }
 
 impl SessionHandler for ListItemParams {
@@ -197,7 +199,14 @@ impl SessionHandler for ListItemParams {
     async fn run(self, session: &SignedIn) -> Result<RoomListItemView, RpcError> {
         let room = session.room(&self.room_id)?;
         let rules = session.push_rules().await?.snapshot();
-        Ok(view::listless_room_list_item(room, &rules, &session.core().nicknames()).await)
+        let probe = self.include_bridge_features && room.state() == matrix_sdk::RoomState::Joined;
+        Ok(view::listless_room_list_item_with_session(
+            room,
+            &rules,
+            &session.core().nicknames(),
+            probe.then_some(session),
+        )
+        .await)
     }
 }
 
