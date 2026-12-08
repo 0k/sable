@@ -49,8 +49,6 @@ use crate::timelines::{
 use crate::view;
 use crate::{Core, SignedIn, Subscription, SubscriptionKind, Task};
 
-const BRIDGE_EVENTS: [&str; 2] = ["m.bridge", "uk.half-shot.bridge"];
-
 enum Wake {
     Diffs(Option<Vec<VectorDiff<Arc<TimelineItem>>>>),
     Queue(Result<RoomSendQueueUpdate, RecvError>),
@@ -110,18 +108,19 @@ struct RoomListWorker {
     subscription: SubscriptionId,
 }
 
-enum ParentStateChange {
+enum RowStateChange {
     Room(OwnedRoomId),
     Space(OwnedRoomId),
     Member(OwnedRoomId, OwnedUserId),
+    Bridge(OwnedRoomId),
 }
 
 impl RoomListWorker {
-    fn watch_parent_state(
+    fn watch_row_state(
         &self,
     ) -> (
         matrix_sdk::event_handler::EventHandlerDropGuard,
-        mpsc::UnboundedReceiver<ParentStateChange>,
+        mpsc::UnboundedReceiver<RowStateChange>,
     ) {
         let (sender, receiver) = mpsc::unbounded_channel();
         let handle = self.client.add_event_handler(
@@ -133,21 +132,26 @@ impl RoomListWorker {
                         return;
                     };
                     let kind = event.get("type").and_then(serde_json::Value::as_str);
-                    let change = if kind == Some("m.space.parent") {
-                        Some(ParentStateChange::Room(room.room_id().to_owned()))
+                    let change = if kind.is_some_and(|kind| {
+                        kind == view::BRIDGE_FEATURES_EVENT
+                            || view::BRIDGE_EVENT_TYPES.contains(&kind)
+                    }) {
+                        Some(RowStateChange::Bridge(room.room_id().to_owned()))
+                    } else if kind == Some("m.space.parent") {
+                        Some(RowStateChange::Room(room.room_id().to_owned()))
                     } else if room.is_space() && kind == Some("m.room.member") {
                         event
                             .get("state_key")
                             .and_then(serde_json::Value::as_str)
                             .and_then(|user| OwnedUserId::try_from(user).ok())
-                            .map(|user| ParentStateChange::Member(room.room_id().to_owned(), user))
+                            .map(|user| RowStateChange::Member(room.room_id().to_owned(), user))
                     } else if room.is_space()
                         && matches!(
                             kind,
                             Some("m.space.child" | "m.room.power_levels" | "m.room.create")
                         )
                     {
-                        Some(ParentStateChange::Space(room.room_id().to_owned()))
+                        Some(RowStateChange::Space(room.room_id().to_owned()))
                     } else {
                         None
                     };
@@ -214,7 +218,7 @@ impl RoomListWorker {
     ) {
         let mut batch = DiffBatch::new(ROOM_LIST_BATCH_INTERVAL);
         self.dm_spaces = self.load_dm_spaces().await;
-        let (_handler, mut state_changes) = self.watch_parent_state();
+        let (_handler, mut state_changes) = self.watch_row_state();
         let (_account_data_handler, mut row_account_data) = self.watch_row_account_data();
         loop {
             let held = batch.wait(Instant::now());
@@ -253,8 +257,7 @@ impl RoomListWorker {
                     let changes = std::iter::once(change)
                         .chain(std::iter::from_fn(|| state_changes.try_recv().ok()))
                         .collect();
-                    self.on_parent_state_changes(changes).await;
-                    self.rows.relink(&self.room_cache, &self.dm_spaces, &self.parents.links)
+                    self.on_row_state_changes(changes).await
                 }
                 room_id = row_account_data.recv() => {
                     let Some(room_id) = room_id else { break; };
@@ -362,25 +365,58 @@ impl RoomListWorker {
         crate::account_documents::synced_dm_spaces(&self.client).await
     }
 
-    async fn on_parent_state_changes(&mut self, changes: Vec<ParentStateChange>) {
+    async fn on_row_state_changes(
+        &mut self,
+        changes: Vec<RowStateChange>,
+    ) -> Vec<crate::protocol::VectorDiff<RoomListItemView>> {
         let mut rooms = HashSet::new();
         let mut spaces = HashSet::new();
         let mut members = HashSet::new();
+        let mut bridges = HashSet::new();
         for change in changes {
             match change {
-                ParentStateChange::Room(id) => {
+                RowStateChange::Room(id) => {
                     rooms.insert(id);
                 }
-                ParentStateChange::Space(id) => {
+                RowStateChange::Space(id) => {
                     spaces.insert(id);
                 }
-                ParentStateChange::Member(id, user) => {
+                RowStateChange::Member(id, user) => {
                     members.insert((id, user));
+                }
+                RowStateChange::Bridge(id) => {
+                    bridges.insert(id);
                 }
             }
         }
-        self.refresh_changed_parents(&rooms, &spaces, &members)
-            .await;
+        let mut diffs = Vec::new();
+        if !rooms.is_empty() || !spaces.is_empty() || !members.is_empty() {
+            self.refresh_changed_parents(&rooms, &spaces, &members)
+                .await;
+            diffs.extend(
+                self.rows
+                    .relink(&self.room_cache, &self.dm_spaces, &self.parents.links),
+            );
+        }
+        let mut bridge_rows = Vec::new();
+        for id in bridges {
+            if let (Some(info), Some(room)) =
+                (self.room_cache.get_mut(&id), self.client.get_room(&id))
+            {
+                let bridge = view::room_bridge(&room).await;
+                if info.bridge != bridge {
+                    info.bridge = bridge;
+                    bridge_rows.push(RoomListItem::from(room));
+                }
+            }
+        }
+        diffs.extend(self.rows.refresh(
+            &bridge_rows,
+            &self.room_cache,
+            &self.rules,
+            &self.nicknames.borrow(),
+        ));
+        diffs
     }
 
     async fn refresh_changed_parents(
@@ -1009,15 +1045,16 @@ impl SignedIn {
         Ok(subscribed)
     }
 
-    /// Sliding sync never asks for bridge state, so the store only has it when
-    /// the timeline carried it.
+    /// Look up bridge metadata if it hasn't been delivered by sync yet.
     async fn served_bridge(&self, room: &matrix_sdk::Room) -> bool {
         match self.room_state_snapshot(room.room_id()).await {
             Ok(snapshot) => snapshot.iter().any(|raw| {
                 raw.get_field::<String>("type")
                     .ok()
                     .flatten()
-                    .is_some_and(|event_type| BRIDGE_EVENTS.contains(&event_type.as_str()))
+                    .is_some_and(|event_type| {
+                        view::BRIDGE_EVENT_TYPES.contains(&event_type.as_str())
+                    })
             }),
             Err(error) => {
                 tracing::debug!(room = %room.room_id(), %error, "bridge state unavailable");
@@ -1509,7 +1546,7 @@ pub(crate) const fn timeline_pagination_event(
 
 impl Core {
     async fn stored_bridge(&self, room: &matrix_sdk::Room) -> bool {
-        for event_type in BRIDGE_EVENTS {
+        for event_type in view::BRIDGE_EVENT_TYPES {
             let events = self
                 .with_open_stores(async || {
                     room.get_state_events(StateEventType::from(event_type))

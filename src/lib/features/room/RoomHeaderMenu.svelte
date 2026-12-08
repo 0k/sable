@@ -8,7 +8,10 @@
   import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
   import FlagIcon from 'phosphor-svelte/lib/FlagIcon';
-  import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
+  import BridgeRoomActionDialog from './BridgeRoomActionDialog.svelte';
+  import RoomExitMenuItems from './RoomExitMenuItems.svelte';
+  import { useRoomExitView } from './room-exit-view.svelte.js';
+  import type { BridgeRoomAction } from './room-exit-actions.js';
   import TrayIcon from 'phosphor-svelte/lib/TrayIcon';
   import YarnIcon from 'phosphor-svelte/lib/YarnIcon';
   import GridFourIcon from 'phosphor-svelte/lib/GridFourIcon';
@@ -79,8 +82,14 @@
     onLeave,
   }: Props = $props();
   const core = useCoreClient();
+  let bridgeAction = $state<{ action: BridgeRoomAction; roomId: string } | null>(null);
 
   let open = $state(false);
+  const getExitRoom = useRoomExitView(
+    () => room,
+    () => open || (bridgeAction?.roomId === room?.room_id && bridgeAction !== null)
+  );
+  let exitRoom = $derived(getExitRoom());
   let opened = $state(false);
   let unread = $derived(
     (room?.unread ?? 0) > 0 || (room?.highlight ?? 0) > 0 || (room?.marked_unread ?? false)
@@ -224,12 +233,23 @@
       <FlagIcon />
       {room?.room_kind === 'space' ? i18n.t('room.menuReportSpace') : i18n.t('room.menuReport')}
     </ActionMenuItem>
-    <ActionMenuItem destructive onSelect={onLeave}>
-      <SignOutIcon />
-      {room?.room_kind === 'space' ? i18n.t('room.menuLeaveSpace') : i18n.t('room.menuLeave')}
-    </ActionMenuItem>
+    <RoomExitMenuItems
+      room={exitRoom}
+      {onLeave}
+      onBridgeAction={(action) => {
+        if (room) bridgeAction = { action, roomId: room.room_id };
+      }}
+    />
   </IconContext>
 </ActionMenu>
+
+{#if exitRoom && bridgeAction?.roomId === exitRoom.room_id}
+  <BridgeRoomActionDialog
+    room={exitRoom}
+    action={bridgeAction.action}
+    onClose={() => (bridgeAction = null)}
+  />
+{/if}
 
 <style>
   .menu-count {
