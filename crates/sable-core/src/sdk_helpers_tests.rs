@@ -2490,11 +2490,63 @@ async fn a_room_outside_the_list_still_has_a_summary() {
     let room = core
         .run(crate::api::rooms::ListItemParams {
             room_id: room_id.to_owned(),
+            include_bridge_features: false,
         })
         .await
         .unwrap();
     assert_eq!(room.room_id, room_id);
     assert!(room.is_tombstoned);
+}
+
+#[tokio::test]
+async fn bridge_capabilities_are_probed_by_key_only_when_requested() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!portal:example.org");
+    let key = "bridge.example.org/whatsapp";
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id).add_state_event(
+                Raw::new(&json!({
+                    "type": "m.bridge", "state_key": key, "sender": "@bot:example.org",
+                    "event_id": "$bridge", "origin_server_ts": 1,
+                    "content": {"protocol": {"displayname": "WhatsApp"}}
+                }))
+                .unwrap()
+                .cast_unchecked(),
+            ),
+        )
+        .await;
+    let core = core(&server, client.clone()).await;
+    Mock::given(method("GET"))
+        .and(path_regex(
+            r"/state/com\.beeper\.room_features/bridge\.example\.org%2[Ff]whatsapp$",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "type": "com.beeper.room_features", "state_key": key, "event_id": "$features",
+            "origin_server_ts": 2, "content": {"delete_chat": true, "member_actions": {"leave": 2}}
+        })))
+        .expect(1)
+        .mount(server.server())
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(r"/rooms/[^/]+/state$"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(server.server())
+        .await;
+
+    let lookup = |include_bridge_features| crate::api::rooms::ListItemParams {
+        room_id: room_id.to_owned(),
+        include_bridge_features,
+    };
+    let stored = core.run(lookup(false)).await.unwrap().bridge.unwrap();
+    assert!(!stored.features_known);
+    let loaded = core.run(lookup(true)).await.unwrap().bridge.unwrap();
+    assert_eq!(loaded.network, "WhatsApp");
+    assert!(loaded.features_known && loaded.delete_chat && loaded.leave_supported);
+    assert!(!loaded.block_user);
 }
 
 #[tokio::test]
