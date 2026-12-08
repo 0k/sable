@@ -240,6 +240,16 @@
         "bugReport": {
           "type": "string",
           "pattern": "^https?://"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "Source code of this build, linked even when `hideCommunityLinks` is true. Defaults to Sable's repository, linked only with community links. Deployment only."
+        },
+        "updateManifest": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "JSON document whose `version` the mobile apps compare with their own when checking for updates. Defaults to Sable's release manifest. Deployment only."
         }
       }
     },

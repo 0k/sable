@@ -104,6 +104,8 @@ const LinksSchema = v.object({
   help: OptionalHttpService,
   privacy: OptionalHttpService,
   bugReport: OptionalHttpService,
+  source: OptionalHttpService,
+  updateManifest: OptionalHttpService,
   supportRoom: Text,
   terms: v.fallback(v.array(v.object({ text: NonBlankText, url: HttpService })), []),
 });

@@ -129,6 +129,19 @@ function settingsMarkdown({ specs, placement }: Settings): string {
 const nullable = (schema: Schema): Schema => ({ ...schema, type: [schema.type, 'null'] });
 const httpUrl = { type: 'string', pattern: '^https?://' };
 const assetUrl = { type: 'string', pattern: '^(https?://|/)' };
+// They describe the build itself, which the homeserver an account is on cannot know.
+const buildLinks: Record<string, Schema> = {
+  source: {
+    ...httpUrl,
+    description:
+      "Source code of this build, linked even when `hideCommunityLinks` is true. Defaults to Sable's repository, linked only with community links. Deployment only.",
+  },
+  updateManifest: {
+    ...httpUrl,
+    description:
+      "JSON document whose `version` the mobile apps compare with their own when checking for updates. Defaults to Sable's release manifest. Deployment only.",
+  },
+};
 const strict = (properties: Record<string, Schema>, required?: string[]): Schema => ({
   type: 'object',
   additionalProperties: false,
@@ -157,6 +170,7 @@ function policySections(settings: Schema, accountOnly: boolean): Record<string, 
       },
       supportRoom: { type: 'string' },
       bugReport: httpUrl,
+      ...(accountOnly ? {} : buildLinks),
     }),
     hideCommunityLinks: { type: 'boolean', default: false },
     auth: strict({
