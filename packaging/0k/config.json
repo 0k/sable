@@ -1,0 +1,10 @@
+{
+  "homeserverList": ["0k.io"],
+  "defaultHomeserver": 0,
+  "hideCommunityLinks": true,
+  "links": {
+    "bugReport": "https://github.com/0k/sable/issues",
+    "source": "https://github.com/0k/sable",
+    "updateManifest": "https://raw.githubusercontent.com/0k/sable/update-manifest/latest.json"
+  }
+}
