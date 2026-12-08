@@ -35,6 +35,8 @@ The version defaults to package.json, the target to aarch64 (also: armv7, i686, 
 Requires pnpm, Rust, an Android SDK with the NDK, build-tools and platform pinned in .mise/config.toml, and tar.
 An NDK outside the SDK can be given with ANDROID_NDK_HOME or NDK_HOME; it must be the pinned version.
 CARGO_BUILD_JOBS limits parallel compile jobs, including the bundled OpenSSL's make.
+SABLE_ANDROID_APPLICATION_ID and SABLE_ANDROID_APP_NAME, when set, replace the application ID
+(moe.sable.client) and the name (Sable) the APKs install under, so that they install beside Sable.
 Installs wasm-bindgen-cli from Cargo.lock and Binaryen from .mise/mise.lock as needed.`);
 }
 
