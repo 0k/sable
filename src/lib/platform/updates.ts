@@ -1,6 +1,8 @@
 import parseVersion from 'semver/functions/parse.js';
 
-import { SABLE_UPDATE_MANIFEST_URL } from '#lib/deployment/links.js';
+import type { RuntimeConfig } from '#lib/config/runtime-config.js';
+import { deployment } from '#lib/deployment/deployment.js';
+import { updateManifestUrl } from '#lib/deployment/links.js';
 
 import { electronBridge } from './electron.js';
 import { isNativeMobile } from './os.js';
@@ -42,11 +44,11 @@ function isNewerVersion(candidate: string, current: string): boolean {
   return latest !== null && installed !== null && latest.compare(installed) > 0;
 }
 
-export async function checkForMobileUpdate(): Promise<boolean> {
+export async function checkForMobileUpdate(config: RuntimeConfig = deployment()): Promise<boolean> {
   const current = import.meta.env.VITE_APP_VERSION;
   if (!current || current === 'dev') return false;
 
-  const response = await fetch(SABLE_UPDATE_MANIFEST_URL, { cache: 'no-store' });
+  const response = await fetch(updateManifestUrl(config), { cache: 'no-store' });
   if (!response.ok) throw new Error(`Update manifest request failed: ${response.status}`);
   const manifest: unknown = await response.json();
   const latest =

@@ -2,9 +2,12 @@ import { ACCOUNT_PREFERENCES } from '#lib/settings/definitions.js';
 import { parseRuntimeConfig, type RuntimeConfig } from './runtime-config.js';
 import { isRecord } from '#lib/guards.js';
 
+/** They describe the build itself, which the homeserver an account is on cannot know. */
+const BUILD_LINKS = ['source', 'updateManifest'] as const;
+
 export type AccountConfig = {
   branding?: Partial<RuntimeConfig['branding']>;
-  links?: Partial<RuntimeConfig['links']>;
+  links?: Partial<Omit<RuntimeConfig['links'], (typeof BUILD_LINKS)[number]>>;
   auth?: Partial<RuntimeConfig['auth']>;
   hideCommunityLinks?: boolean;
   hideUsernamePasswordFields?: boolean;
@@ -41,6 +44,7 @@ export function parseAccountConfig(raw: unknown, source: string): AccountConfig 
     const fields: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(parsed[section])) {
       if (!(key in values) || values[key] === undefined) continue;
+      if (section === 'links' && BUILD_LINKS.some((link) => link === key)) continue;
       if (value === null && values[key] !== null) continue;
       if (typeof value === 'boolean' && typeof values[key] !== 'boolean') continue;
       if (
