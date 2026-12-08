@@ -117,6 +117,10 @@ export type BridgeView = {
 	/**  `protocol.displayname`, or `protocol.id` when the bridge gives no name. */
 	network: string,
 	avatar_url: string | null,
+	features_known: boolean,
+	delete_chat: boolean,
+	block_user: boolean,
+	leave_supported: boolean,
 };
 
 export type BrightnessView = "light" | "dark";
@@ -3574,6 +3578,7 @@ export type Rpc = {
 }) => Promise<null>;
     listItem: (params: {
 	room_id: string,
+	include_bridge_features?: boolean,
 }) => Promise<RoomListItemView>;
     preview: (params: {
 	/**  A room id or an alias, as `JoinRoom` takes. */
