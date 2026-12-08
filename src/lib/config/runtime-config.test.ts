@@ -327,6 +327,8 @@ test('a broken links block does not discard the branding next to it', () => {
     help: null,
     privacy: null,
     bugReport: null,
+    source: null,
+    updateManifest: null,
     supportRoom: null,
     terms: [],
   });
@@ -346,9 +348,26 @@ test('links are read with trailing slashes trimmed', () => {
     help: 'https://help.example',
     privacy: null,
     bugReport: null,
+    source: null,
+    updateManifest: null,
     supportRoom: '#help:example.org',
     terms: [{ text: 'Terms', url: 'https://terms.example' }],
   });
+});
+
+test('the source and update manifest links take http urls, like the other links', () => {
+  const updateManifest = 'https://git.example/acme/sable/releases/latest/download/latest.json';
+  expect(
+    parseRuntimeConfig({ links: { source: 'https://git.example/acme/sable/', updateManifest } })
+      .links
+  ).toMatchObject({ source: 'https://git.example/acme/sable', updateManifest });
+
+  for (const value of ['ftp://git.example/sable', 'git.example/sable', '  ', 42, null]) {
+    expect(
+      parseRuntimeConfig({ links: { source: value, updateManifest: value } }).links,
+      String(value)
+    ).toMatchObject({ source: null, updateManifest: null });
+  }
 });
 
 test('auth policy falls back field by field', () => {

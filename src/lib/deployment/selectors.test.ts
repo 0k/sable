@@ -11,8 +11,10 @@ import {
   privacyUrl,
   reportTarget,
   SABLE_PRIVACY_URL,
+  SABLE_UPDATE_MANIFEST_URL,
   sourceUrl,
   supportRoom,
+  updateManifestUrl,
 } from './links.js';
 import { deviceDisplayName, oauthClientName, registrationEnabled } from './policy.js';
 
@@ -60,6 +62,22 @@ test('hiding community links keeps the deployment support room', () => {
   expect(donateUrl(acme)).toBeNull();
   expect(supportRoom(acme)).toBe('#help:acme.example');
   expect(supportRoom(parseRuntimeConfig({ hideCommunityLinks: true }))).toBeNull();
+});
+
+test('a build that names its source links to it, even with community links hidden', () => {
+  const source = 'https://git.example/acme/sable';
+  expect(sourceUrl(sable)).toBe('https://git.sable.moe/SableClient/sable-next');
+  expect(sourceUrl(parseRuntimeConfig({ links: { source } }))).toBe(source);
+  expect(sourceUrl(parseRuntimeConfig({ hideCommunityLinks: true, links: { source } }))).toBe(
+    source
+  );
+});
+
+test('updates are checked against the manifest the build names, else Sable releases', () => {
+  const updateManifest = 'https://git.example/acme/sable/releases/latest/download/latest.json';
+  expect(updateManifestUrl(sable)).toBe(SABLE_UPDATE_MANIFEST_URL);
+  expect(updateManifestUrl(acme)).toBe(SABLE_UPDATE_MANIFEST_URL);
+  expect(updateManifestUrl(parseRuntimeConfig({ links: { updateManifest } }))).toBe(updateManifest);
 });
 
 test('a problem is reported in the support room, else at the bug report link, else nowhere', () => {
