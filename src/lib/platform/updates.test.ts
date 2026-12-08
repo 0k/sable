@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
+
 const mocks = vi.hoisted(() => ({
   isTauri: vi.fn(),
   osType: vi.fn(),
@@ -46,6 +48,24 @@ test.each(['android', 'ios'])(
     );
   }
 );
+
+test('mobile checks the manifest the build names, else the Sable release manifest', async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: () => ({ version: '1.2.3' }) });
+  vi.stubGlobal('fetch', fetch);
+  const updateManifest = 'https://git.example/acme/sable/releases/latest/download/latest.json';
+
+  const { checkForMobileUpdate } = await load();
+  await checkForMobileUpdate(parseRuntimeConfig({ links: { updateManifest } }));
+  await checkForMobileUpdate();
+
+  expect(fetch.mock.calls).toEqual([
+    [updateManifest, { cache: 'no-store' }],
+    [
+      'https://git.sable.moe/SableClient/sable-next/releases/download/latest/latest.json',
+      { cache: 'no-store' },
+    ],
+  ]);
+});
 
 test('mobile reports current when the manifest is not newer', async () => {
   vi.stubGlobal(

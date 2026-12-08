@@ -60,6 +60,29 @@ test('preserves omitted fields and accepts false overrides', () => {
   expect(parseAccountConfig([], 'https://example.org')).toBeNull();
 });
 
+test('a homeserver cannot change where the build links its source and checks for updates', () => {
+  const build = {
+    source: 'https://git.example/acme/sable',
+    updateManifest: 'https://git.example/acme/sable/releases/latest/download/latest.json',
+  };
+  const account = parseAccountConfig(
+    {
+      links: {
+        source: 'https://example.org/source',
+        updateManifest: 'https://example.org/latest.json',
+        bugReport: 'https://example.org/bugs',
+      },
+    },
+    'https://example.org/.well-known/sable'
+  );
+
+  expect(account).toEqual({ links: { bugReport: 'https://example.org/bugs' } });
+  expect(mergeAccountConfig(parseRuntimeConfig({ links: build }), account).links).toMatchObject({
+    ...build,
+    bugReport: 'https://example.org/bugs',
+  });
+});
+
 test('an account theme replaces the deployment light and dark themes', () => {
   const base = parseRuntimeConfig({
     branding: { lightThemeUrl: '/light.sable.css', darkThemeUrl: '/dark.sable.css' },

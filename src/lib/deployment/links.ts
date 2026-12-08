@@ -25,8 +25,9 @@ function community<T>(value: T, config: RuntimeConfig): T | null {
   return communityFeatures(config) ? value : null;
 }
 
+/** AGPL-3.0 asks a modified build to offer its own source, whatever the community links. */
 export function sourceUrl(config: RuntimeConfig = deployment()): string | null {
-  return community(SABLE_SOURCE_URL, config);
+  return config.links.source ?? community(SABLE_SOURCE_URL, config);
 }
 
 export function donateUrl(config: RuntimeConfig = deployment()): string | null {
@@ -44,6 +45,10 @@ export function featuresRoom(config: RuntimeConfig = deployment()): string | nul
 
 export function privacyUrl(config: RuntimeConfig = deployment()): string {
   return config.links.privacy ?? SABLE_PRIVACY_URL;
+}
+
+export function updateManifestUrl(config: RuntimeConfig = deployment()): string {
+  return config.links.updateManifest ?? SABLE_UPDATE_MANIFEST_URL;
 }
 
 export function helpUrl(config: RuntimeConfig = deployment()): string | null {
