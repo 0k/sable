@@ -1,0 +1,71 @@
+#!/bin/bash
+## Builds the Android APKs of Sable 0k (org.kalysto.sable) for the four ABIs.
+##
+## Usage: packaging/0k/build-android VERSION OUTDIR
+##
+## VERSION is the release version, e.g. 26.12.1-0k.6.  The web assets are
+## built without Sentry, packaging/0k/config.json is laid over the build's
+## config.json, and the APKs are signed with the key named in
+## src-tauri/gen/android/keystore.properties (keyAlias, password, storeFile).
+## Needs what scripts/build/android.mjs needs (pnpm, Rust, an Android SDK
+## with the pinned NDK in ANDROID_HOME, a JDK) plus python3.
+
+set -euo pipefail
+
+die() { echo "Error: $*" >&2; exit 1; }
+
+[ "$#" -eq 2 ] || die "usage: $0 VERSION OUTDIR"
+version="$1" out="$2"
+here=$(cd "$(dirname "$0")" && pwd)
+src=$(cd "$here/../.." && pwd)
+
+[ -n "${ANDROID_HOME:-}" ] || die "ANDROID_HOME is not set."
+[ -f "$src/src-tauri/gen/android/keystore.properties" ] ||
+    die "no src-tauri/gen/android/keystore.properties: the APKs would be unsigned."
+for bin in node python3 java; do
+    type -P "$bin" >/dev/null || die "'$bin' not found in PATH."
+done
+manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+git -C "$src" diff --quiet -- "$manifest" ||
+    die "'$manifest' has uncommitted changes: the build restores it afterwards."
+
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+web=$(mktemp -d -t sable-0k-web.XXXXXX)
+trap 'rm -rf "$web"' EXIT
+
+cd "$src"
+export VITE_APP_VERSION="$version" SABLE_BUILD_FLAVOR=stable SABLE_FOSS=1
+node scripts/build/build-wasm.mjs --release
+node_modules/.bin/vite build
+cp -a dist/. "$web/"
+
+python3 - "$web/config.json" "$here/config.json" <<'EOF'
+import json, sys
+
+target, overlay = sys.argv[1:]
+config = json.load(open(target))
+for key, value in json.load(open(overlay)).items():
+    if isinstance(value, dict) and isinstance(config.get(key), dict):
+        config[key].update(value)
+    else:
+        config[key] = value
+json.dump(config, open(target, "w"), indent=2)
+EOF
+
+stamp="$web/config.json"
+SABLE_ANDROID_APPLICATION_ID=org.kalysto.sable SABLE_ANDROID_APP_NAME="Sable 0k" \
+    node scripts/build/android.mjs --version "$version" --web-dist "$web" \
+        --target aarch64 --target armv7 --target i686 --target x86_64
+
+## The deep-link plugin rewrites the manifest for the stable flavor.
+git checkout-index -f -- "$manifest"
+
+apks="$src/src-tauri/gen/android/app/build/outputs/apk"
+for pair in arm64:arm64-v8a arm:armeabi-v7a x86_64:x86_64 x86:x86; do
+    built="$apks/${pair%%:*}/release/app-${pair%%:*}-release.apk"
+    [ "$built" -nt "$stamp" ] || die "no fresh APK at '$built'."
+    cp "$built" "$out/sable-0k-$version-${pair#*:}.apk"
+done
+(cd "$out" && sha256sum sable-0k-"$version"-*.apk > SHA256SUMS)
+echo "APKs in '$out'."
