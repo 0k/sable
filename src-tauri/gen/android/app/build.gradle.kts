@@ -11,6 +11,18 @@ plugins {
 
 val fossBuild = providers.environmentVariable("SABLE_FOSS").orNull == "1"
 val buildFlavor = providers.environmentVariable("SABLE_BUILD_FLAVOR").orNull
+// A redistributed build installs beside Sable under its own ID and name. The
+// namespace stays, and with it the Kotlin package and the JNI symbol names.
+val applicationIdOverride = providers.environmentVariable("SABLE_ANDROID_APPLICATION_ID").orNull
+    ?.takeIf { it.isNotEmpty() }
+    ?.also { id ->
+        require(Regex("""[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+""").matches(id)) {
+            "SABLE_ANDROID_APPLICATION_ID must be two or more dot-separated segments, each a " +
+                "letter followed by letters, digits or underscores (got \"$id\")"
+        }
+    }
+val appNameOverride = providers.environmentVariable("SABLE_ANDROID_APP_NAME").orNull
+    ?.takeIf { it.isNotEmpty() }
 
 sentry {
     org.set(System.getenv("SENTRY_ORG"))
@@ -51,10 +63,10 @@ android {
 
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         // Stable installs over Sable v1, which owns moe.sable.client.
-        applicationId =
-            if (buildFlavor == "nightly") "moe.sable.next.nightly" else "moe.sable.client"
+        applicationId = applicationIdOverride
+            ?: if (buildFlavor == "nightly") "moe.sable.next.nightly" else "moe.sable.client"
 
-        val appName = when (buildFlavor) {
+        val appName = appNameOverride ?: when (buildFlavor) {
             "stable" -> "Sable"
             "nightly" -> "Sable Nightly"
             else -> "sable-next"
