@@ -1045,10 +1045,18 @@ pub struct GroupMemberView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent bridge capabilities on the wire"
+)]
 pub struct BridgeView {
     /// `protocol.displayname`, or `protocol.id` when the bridge gives no name.
     pub network: String,
     pub avatar_url: Option<String>,
+    pub features_known: bool,
+    pub delete_chat: bool,
+    pub block_user: bool,
+    pub leave_supported: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

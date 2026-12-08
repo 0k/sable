@@ -13,7 +13,10 @@
   import GearIcon from 'phosphor-svelte/lib/GearIcon';
   import IconContext from 'phosphor-svelte/lib/IconContext';
   import LinkIcon from 'phosphor-svelte/lib/LinkIcon';
-  import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
+  import BridgeRoomActionDialog from './BridgeRoomActionDialog.svelte';
+  import RoomExitMenuItems from './RoomExitMenuItems.svelte';
+  import { useRoomExitView } from './room-exit-view.svelte.js';
+  import type { BridgeRoomAction } from './room-exit-actions.js';
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
   import type { RoomSession } from './room-session.svelte';
   import ActionMenuSeparator from '#lib/ui/primitives/ActionMenuSeparator.svelte';
@@ -50,6 +53,12 @@
   }: Props = $props();
 
   const core = useCoreClient();
+  let bridgeAction = $state<{ action: BridgeRoomAction; roomId: string } | null>(null);
+  const getExitRoom = useRoomExitView(
+    () => room,
+    () => open || bridgeAction?.roomId === room.room_id
+  );
+  let exitRoom = $derived(getExitRoom() ?? room);
 
   let unread = $derived(
     (room?.unread ?? 0) > 0 || (room?.highlight ?? 0) > 0 || (room?.marked_unread ?? false)
@@ -129,9 +138,18 @@
       <FlagIcon />
       {room?.room_kind === 'space' ? i18n.t('room.menuReportSpace') : i18n.t('room.menuReport')}
     </ActionMenuItem>
-    <ActionMenuItem destructive onSelect={onLeave}>
-      <SignOutIcon />
-      {room?.room_kind === 'space' ? i18n.t('room.menuLeaveSpace') : i18n.t('room.menuLeave')}
-    </ActionMenuItem>
+    <RoomExitMenuItems
+      room={exitRoom}
+      {onLeave}
+      onBridgeAction={(action) => (bridgeAction = { action, roomId: room.room_id })}
+    />
   </IconContext>
 </ActionMenu>
+
+{#if bridgeAction?.roomId === room.room_id}
+  <BridgeRoomActionDialog
+    room={exitRoom}
+    action={bridgeAction.action}
+    onClose={() => (bridgeAction = null)}
+  />
+{/if}
