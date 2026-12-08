@@ -20,7 +20,10 @@
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon';
   import SignInIcon from 'phosphor-svelte/lib/SignInIcon';
-  import SignOutIcon from 'phosphor-svelte/lib/SignOutIcon';
+  import BridgeRoomActionDialog from '#lib/features/room/BridgeRoomActionDialog.svelte';
+  import RoomExitMenuItems from '#lib/features/room/RoomExitMenuItems.svelte';
+  import { useRoomExitView } from '#lib/features/room/room-exit-view.svelte.js';
+  import type { BridgeRoomAction } from '#lib/features/room/room-exit-actions.js';
   import StarIcon from 'phosphor-svelte/lib/StarIcon';
   import UserPlusIcon from 'phosphor-svelte/lib/UserPlusIcon';
   import UsersThreeIcon from 'phosphor-svelte/lib/UsersThreeIcon';
@@ -89,6 +92,12 @@
     onChangeIcon,
   }: Props = $props();
   const core = useCoreClient();
+  let bridgeAction = $state<{ action: BridgeRoomAction; roomId: string } | null>(null);
+  const getExitRoom = useRoomExitView(
+    () => room,
+    () => open || bridgeAction?.roomId === room.room_id
+  );
+  let exitRoom = $derived(getExitRoom() ?? room);
   const roomList = useRoomList();
 
   // The core enriches tags once per room per subscription, so a toggle has to
@@ -498,23 +507,27 @@
         }}
       >
         <UsersThreeIcon />
-        {i18n.t('room.menuRemoveFromSpace', {
+        {i18n.t('room.menuRemoveFromNamedSpace', {
           space: removableParent.name ?? removableParent.room_id,
         })}
       </ActionMenuItem>
     {/if}
 
-    <ActionMenuItem
-      destructive
-      onSelect={() => {
-        onLeave(room);
-      }}
-    >
-      <SignOutIcon />
-      {room.room_kind === 'space' ? i18n.t('room.menuLeaveSpace') : i18n.t('room.menuLeave')}
-    </ActionMenuItem>
+    <RoomExitMenuItems
+      room={exitRoom}
+      onLeave={() => onLeave(exitRoom)}
+      onBridgeAction={(action) => (bridgeAction = { action, roomId: room.room_id })}
+    />
   </IconContext>
 </ActionMenu>
+
+{#if bridgeAction?.roomId === room.room_id}
+  <BridgeRoomActionDialog
+    room={exitRoom}
+    action={bridgeAction.action}
+    onClose={() => (bridgeAction = null)}
+  />
+{/if}
 
 <AddToSpaceDialog
   open={addToSpaceOpen}
