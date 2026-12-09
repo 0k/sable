@@ -1,0 +1,281 @@
+# Upstream sync profile (Sable)
+
+Operational facts for moving our Sable commits (the "tower") onto upstream
+Sable, one upstream commit at a time.  This card holds
+what is true on any machine; machine-specific facts (hosts, absolute
+paths, caches, the toolchain image) live in `local.md` of the sync state
+directory, next to the sync config.
+
+## Remotes and refs
+
+| Role | Ref |
+|---|---|
+| Upstream | `origin/main` (`git.sable.moe/SableClient/sable-next`), walked first-parent, one commit per step |
+| Fork (ours, public) | `github/main` (`github.com/0k/sable`), force-pushed at each landing |
+| Tower branch | `main`, the only work branch: no other branch, no other worktree |
+| Sync branch | `sync/<stamp>` in the sync worktree, the only other branch allowed |
+| Start tag | `sync/start-<stamp>` |
+| Step refs | `refs/sync/sable/steps/<n>` (n = first-parent index after the fork point) |
+| Landing tags | `land/sable/<NNN>`, backups `land-backup/<stamp>-main` |
+
+Fork point of the first run: release `v26.12.1` (`feb221fd9`).
+
+## What we ship from `main`
+
+- **Web**: the 0k-charms `sable` charm builds upstream tag `v<version>`
+  plus our commits exported as `upgrade/build/<version>/*.patch`
+  (`git format-patch v<version>..main`), next to a copy of the recipe
+  `Dockerfile` whose pinned tools follow upstream
+  `packaging/docker/Dockerfile` of that tag.  `upgrade/build/build
+  <version>` builds `sable-<version>-myc[.N]-web.tar.gz`; the charm unpacks
+  it and reads its `index.html`, `config.json` and `csp.caddy`.
+- **Android "Sable 0k"**: `packaging/0k/README.md` (versions
+  `<release>-0k.N`, a GitHub release with the APKs).
+
+This card and the other sync cards are `docs(sync)` commits touching only
+`doc/references/`: the export to charm patches skips them.
+
+**Every run lands** (user decision 2026-12-14, replacing the rule of
+2026-12-09 that landed only on release-tag steps): `main` moves to the
+walked tip, between releases too.  What ships is made at the release step
+of the walk, from the tower on that tag, not from `main`: the charm
+recipe (`make-recipe.sh <version>` with the worktree on that step, inside
+`tier3.sh <version>`) and the Android release.  So a walk that reaches a
+release tag stops on its step for that tier 3 before going on.
+
+## Integration contract
+
+What consumes `main`, what each consumer relies on, and the upstream
+paths whose change must be read as "the consumer may have to follow"
+(read from the consumers' own files, 2026-12-10):
+
+| Consumer | Relies on | Upstream paths to watch |
+|---|---|---|
+| charm build recipe | upstream's build steps and pinned tools: `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm wasm:build`, `pnpm exec vite build` with `VITE_APP_VERSION`, `SABLE_BUILD_FLAVOR`, `SABLE_FOSS` | `packaging/docker/Dockerfile`, `.mise/config.toml`, `rust-toolchain.toml`, `package.json` (`packageManager`), the web build of `.forgejo/workflows/tauri-build.yml`, `scripts/build/build-wasm.mjs` |
+| charm install | the archive layout: the site at the top level, `index.html`, `config.json`, `csp.caddy` (one `header Content-Security-Policy "…"` line allowing the inline script by its hash), `_app/version.json`, `_app/immutable/` | `scripts/build/csp.mjs`, `vite.config.ts`, `svelte.config.js`, `static/config.json`, `src/app.html` |
+| charm web server rules | they reproduce upstream's Caddy rules (file, `<path>.html`, `<path>/index.html`, then `/index.html`; `/_app/` served as it is; cache headers) | `packaging/docker/Caddyfile` |
+| charm `config.json` layers | keys it writes: `homeserverList`, `defaultHomeserver`, `allowCustomHomeservers`, `settingsDefaults`, and the deployments' own (`hideCommunityLinks`, `links`) | `src/lib/config/`, `static/config.schema.json` |
+| charm `tests/unread-e2e` | classes and texts of the room list, unread badges, thread lines and thread list | `src/lib/features/sidebar/`, `src/lib/features/room/timeline/`, `src/lib/ui/primitives/` (unread badge) |
+| charm `tests/browser-e2e` | the sign-in page (`#username`, `#password`, the "Sign in with password" button), the `/rooms/<id>` route, calls | `src/lib/features/auth/login/`, `src/routes/`, `src/lib/features/call/` |
+| Android build | `scripts/build/android.mjs`, `SABLE_ANDROID_APPLICATION_ID`, `SABLE_ANDROID_APP_NAME`, `links.updateManifest` | `scripts/build/android*`, `src-tauri/gen/android/`, `src/lib/platform/updates.ts` |
+
+The integration suite is the charm's: its HTTP checks and local upgrade
+test on the built archive, its browser tests on the test host (tier 3 and
+landing below).  Steps 1-176: the only changes under these build and
+serving paths are the Rust version of `packaging/docker/Dockerfile`
+(1.100.0 to 1.100.1, step 94), followed by the recipe, and at step 174
+(`ac0b625e0`) a clearer error in `scripts/build/build-wasm.mjs` when
+`wasm-bindgen` is missing (same requirement: the CLI on `PATH` at the
+version of `Cargo.lock`) plus hook files in the `setup` task of
+`.mise/config.toml` (no tool pin moved): nothing for the recipe to follow.
+
+## Tower
+
+29 commits on `main` at the start (2026-12-09), 27 after tidying on the
+sync branch (user decision 2026-12-09: the bottom-bar hover fix folded into
+the compact bottom bar commit and, for the list header spacing, into the
+list-actions commit; the composer edge fix folded into the 2.5rem bottom
+bar commit; final tree unchanged): sign-in page, density and layout of
+sidebar, member list, timeline, headers, bridged-chat leave/delete,
+Android identity, build config and Android release.  Two commits made on
+`main` during the first walk joined at landing 001 (read room names
+dimmed, thread replies counted as unread): 29 commits, plus this card.
+Landing 002 (2026-12-14) carried what `main` had gained since: the colour
+names commit as tidied on `main` (two test fixups folded into it, setting
+on by default, reworded), and 14 commits (13, plus the `docs(sync)` card
+on `cargo nextest`): 42 commits, plus two cards.
+Changesets for upstream's release tool are part of the commits
+(`.changeset/*.md`).
+
+## Toolchain and checks
+
+Every build and check runs in a container whose tools are pinned like
+upstream `packaging/docker/Dockerfile` (rust `rust-toolchain.toml`,
+`wasm-bindgen-cli`, binaryen, node from `.mise/config.toml`, pnpm from
+`packageManager`, playwright chromium of the lockfile), at the lowest CPU
+priority with a 16 GB memory cap.  The image is tagged by those pins and
+built on first use, so a step that moves a pin gets its own image.
+
+The WebAssembly bindings (`src/generated/wasm/`, untracked) come from the
+Rust crates: `pnpm wasm:dev` rebuilds them when `crates/`, `Cargo.*`,
+`rust-toolchain.toml` or `.cargo/` change (prepare rule).
+`src/generated/protocol.ts` is generated from `sable-core`
+(`cargo run -p sable-core --example generate-types --features typegen`,
+`-- --check` to compare); on a conflict there, regenerate it, never merge
+it by hand.
+`src/generated/settings-changes.json` is upstream's release-notes data for
+settings, generated from the settings registry and the release tags: on a
+conflict, take either side and run `node scripts/generate/settings-changes.mjs`
+(needs the release tags, so git must work where it runs); the tower's
+setting then sits under `upcoming`.  At a release merge upstream moves
+`upcoming` under the new tag, the tower's setting with it: regenerate
+again (upstream CI runs the generator with `--check`, and so does tier 1).
+
+| Tier | When (regex on the upstream commit's paths) | Content | Measured (2026-12-09) |
+|---|---|---|---|
+| prepare | always | `pnpm install` if manifests changed; `pnpm wasm:dev` if Rust changed | 6 s / ~3 min cold, ~8 s warm |
+| 0 | anything else (docs, CI, e2e specs, electron, tauri, other crates' docs) | none | — |
+| 1 | other front-end code (`src/`, `electron/src/`, `tests/`) | `pnpm check` (svelte-check + tsc) + `settings-changes.mjs --check` | 27 s |
+| 2 front | files and areas the tower edits (sidebar, room, composer, login, settings, config, ui primitives, locales, schemas, dependencies, Android build script) | tier 1 + vitest on every test file the tower adds or changes (all projects, browser included) | ~50 s |
+| 2 core | `crates/`, `Cargo.*`, `protocol.ts` | tier 2 front + `cargo test -p sable-core` + `generate-types --check` | ~2 min warm (8.5 min cold) |
+| 3 | every ~40 steps, at each release-tag step, after semantic resolutions, before landing | tier 2 core + full vitest (failures compared with `upstream-self-breaks.txt`) + at a release tag the charm's web archive built from the walked tower | 4-7 min + ~5 min archive |
+| landing | every run, before moving `main` | tier 3; at a release step also the archive published, deployed and tested on the test host (charm `tests/http-checks`, `tests/unread-e2e`, `tests/browser-e2e`) | deployment ~15 min, tests ~6 min |
+
+Never `pnpm test:e2e` per step (Playwright against a dev server, slow);
+the charm's browser test on the test host covers the shipped build.
+
+## Upstream self-breaks
+
+`upstream-self-breaks.txt` (sync state directory) lists vitest failures
+reproduced on pure upstream, each with its healer.  At `v26.12.1`, 20
+tests in 10 files fail on pure upstream in the toolchain container
+(composer maths/property tests, room page join flows, user link card,
+widgets, attachments tabs, media image fit, notification modes, room
+header toggles); candidates for their healers are in the walk
+(`76e86af8b`, `109c52055`, `6e8c7fbfc`, `4d144dd20`, `bb099ac9b`).  All 20 pass
+at `v26.12.2` (tier 3 of step 89): healed in steps 28-33.
+
+| Steps | Commit | What | Healed by |
+|---|---|---|---|
+| 41-51 | `3c4347552` (npm deps, Storybook 11) | `@storybook/addon-svelte-csf` still installed: vitest dies loading the storybook projects, every vitest run fails | `6bdceaebb` (step 52); steps 42-51 walked with svelte-check only, tier 2 front at 52 |
+| 101-104 | `f0f121341` (sync stop/start) | `sable-core` `accounts::regression_tests`: two tests fail (idle sync service start, queued sync recovery) | `ed1a10d1d` (step 105); steps 102-104 walked without `cargo test` |
+| 156-173 | `514fc5347` (taps on hidden call controls) | `tsc -p tests/tsconfig.browser.json`: TS2345 in `CallView.browser.test.ts`; vitest `call-fullscreen.browser.test.ts` "both fullscreen controls resize native video" (the native video intercepts the click) | `ac0b625e0` (step 174, "fix failing browser tests"; the only commit of 161-176 touching `src/lib/features/call/`); steps 157-173 walked with both listed, tier 3 at 176 green and the entries removed |
+
+A type error accepted this way is matched by file and error code only: a
+second error of the same code in the same file would pass unseen.
+
+Flaky upstream test (not a self-break, never listed): `sable-core`
+`notifications::tests::a_cold_push_decrypts_from_androids_persisted_store`
+(once also `a_cold_push_from_an_ignored_sender_is_discarded`) fails at
+random when the whole test binary runs: a request meant for the test's
+mock server goes to a SOCKS proxy on `127.0.0.1:1080`, as if another
+test's proxy setting leaked (not proven).  Measured 4 failures in 10 runs
+at step 105 and 2 in 10 at `v26.12.3` on the tower, 1 in 6 on pure
+upstream at `ed1a10d1d`, 0 in 10 alone.  Since 2026-12-11 the tower
+carries "test(core): stop the cold push tests from failing at random under
+cargo test" and the core tier runs `cargo nextest` (one process per test):
+the walk reruns nothing, and a test that fails then passes is a new flake
+to measure and report.
+
+## Expected breaking points (survey 2026-12-09, steps 1-153; 154-160 read 2026-12-10; 161-176 read 2026-12-14)
+
+49 of the 153 commits touch files the tower edits.  Known from an earlier
+rebase of 24 tower commits onto upstream of 2026-12-06:
+
+| Step | Commit | What | Tower hit |
+|---|---|---|---|
+| 5 | `6a4f2445f` | sort rooms from the collapsed sidebar menu; a sidebar test sizes a width of 50 px | walked: test width 3.125rem, folded into the rem commit |
+| 6 | `a3e6863f9` | rooms sorted per space: the sort button gets `spaceId` (`protocol.rs`) | walked: auto-resolved |
+| 7 | `57e93bff6` | sections collapsed across reloads: `toggleCategory` renamed `toggleSection` | walked clean |
+| 68 | `a65a087ab` | collapsed space header: the menu label becomes `menuLabel` | walked: `menuLabel` put into the tower's header markup |
+| 82 | `fe34616b5` | upstream creates `RoomHeader.browser.test.ts` (the tower creates it too) | walked: one file, both sets of tests |
+| 89, 145 | release merges `v26.12.2`, `v26.12.3` | `settings-changes.json` entries move under the release | walked clean; the colour names setting went under `v26.12.2` and was regenerated back under `upcoming` at landing 001 |
+| 19, 75, 78, 108, 118, 132, 133, 141 | | `protocol.rs` / `protocol.ts` additions | walked clean (no conflict) |
+| 141 | `5d07dd459` | redacting a redaction: `reset_overlay` replaces `overlay.lock().reset` in `subscriptions.rs` | walked clean; the thread replies commit adapted at its carry (mechanical) |
+
+Release tags in the range: `v26.12.2` (step 89), `v26.12.3` (step 145).
+
+## Landing
+
+Landing moves `main` (the shared checkout, other sessions working in it:
+carry their commits and uncommitted work as `landing.md` says, never
+stash or reset) to the tower at the walked tip, at every run, without
+asking (user decision 2026-12-14), once tier 3 passes there.  What
+`main` gained since the previous landing is carried first: new commits
+cherry-picked, a tower commit tidied on `main` replaced by its new
+version (fixup with the interdiff, then autosquash).  Asked with the
+question tool, each separately, with the facts needed:
+
+1. (none: the landing itself is no longer asked);
+2. at a release step, committing the charm recipe `upgrade/build/<version>/` (patches,
+   `Dockerfile` pins, `release`) in 0k-charms;
+3. deploying the production host (pushing the charm repository, pulling
+   it there, `compose up`: the pull brings every charm commit made since,
+   so list them and say which services of that host they touch; the
+   release's Content-Security-Policy is written and the web server
+   reloaded by the deployment itself since 2026-12-09);
+4. the Android release;
+5. pushing to GitHub: `main` with `--force-with-lease`, plus the landing
+   and backup tags so that every previous version stays reachable.  These
+   tags are public: a landing tag's message holds no host, path or cost
+   (the cost blocks go to the sync state directory).
+
+The charm recipe of a release is made from the tower on that tag:
+`git format-patch v<version>..<tip>` without the `docs(sync)` commits,
+next to the charm's newest `Dockerfile` with the pins of the tag.  Before
+committing it, the charm's `tests/run-local` (upgrade from the previous
+recipe).  After the landing the main checkout is refreshed without a Rust
+build: `pnpm install --frozen-lockfile --ignore-scripts` with the pinned
+node and pnpm, the WebAssembly bindings copied from the sync worktree,
+then `pnpm check`.
+
+Done WITHOUT asking: walking, checks, tier 3, landing `main`, building
+the patched web archive, publishing it to the downloads directory,
+deploying and testing it on the test host (the operator's compose rules
+apply to every compose command).
+
+Android update check (decision 2026-12-09): the app will read GitHub's
+latest release (`api.github.com/repos/0k/sable/releases/latest`,
+`tag_name`) instead of `latest.json`, a change made on `main` by other
+work, never in the sync worktree.  Before the first Android release after
+it: check it is on `main`, announce that release one last time in
+`latest.json` on branch `update-manifest` (phones on `0k.6` read it), then
+propose deleting that branch.
+
+## Commits made by the sync
+
+Upstream's conventions: Conventional Commits (`feat(scope): …`,
+`docs(sync): …` for cards) with a DCO `Signed-off-by` (`git commit -s`).
+Cards are `docs(sync)` commits at the top of the tower.
+
+## Session handoff
+
+Standing user request (2026-12-09): a weekly task starts a run every
+Monday 04:00 UTC.  Within a run, when the context grows large, the run
+writes the next session's prompt to `next-session-prompt.md` in the sync
+state directory and starts that session itself at once (how: `local.md`).
+When caught up (nothing to walk, nothing to land), it starts nothing: the
+weekly task starts the next run.
+
+## Shipped paths
+
+Everything the web build reads: `src/`, `static/`, `crates/`,
+`Cargo.*`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`,
+`patches/`, `vite.config.ts`, `svelte.config.js`, `scripts/build/`,
+`packaging/0k/`, `src-tauri/` (Android).  Not shipped: `docs/`,
+`tests/e2e/`, `.forgejo/`, `electron/` (we ship no desktop build),
+storybook.
+
+## History
+
+- 2026-12-09 Phase 0: profile, toolchain container, checks measured,
+  survey of the 153 pending commits, tower tidied 29 -> 27.
+- 2026-12-09 steps 1-89 (to `v26.12.2`): stops at 5 (tests appended at
+  the same end; upstream test width 50px -> 3.125rem folded into the rem
+  commit), 23 and 60 (`settings-changes.json` regenerated), 68 (`menuLabel`
+  into the tower's header markup), 82 (`RoomHeader.browser.test.ts` add/add);
+  upstream self-break 41-51 (Storybook 11).  Tier 3 at 89: full vitest
+  9256 passed, web archive built (27 patches).
+- 2026-12-09 steps 90-145 (to `v26.12.3`): no tower stop; upstream
+  self-break 101-104 (`sable-core` account tests); the flaky cold-push
+  test seen at 105 and 106.  Tier 3 at 145: full vitest 9308 passed.
+- 2026-12-10 landing land/sable/001 at step 145 (`v26.12.3`): two commits
+  made on `main` meanwhile carried (one mechanical conflict in
+  `subscriptions.rs`, `protocol.ts` regenerated), `settings-changes.json`
+  regenerated into the colour names commit.  Full vitest 9319 passed; web
+  archive of 29 patches deployed on the test host, then, on the user's
+  decision, in production; `main` and the landing tags pushed to GitHub.
+  No Android release (waiting for the update-check change).
+- 2026-12-10 steps 146-160 (upstream's tip, no release yet): no tower
+  stop; upstream self-break from 156 (call controls: one type error, one
+  browser test), not healed at 160.  Tier 3 at 160: full vitest 9320
+  passed, 1 failed (that self-break).
+- 2026-12-14 steps 161-176 (upstream's tip, no release yet; nine of the
+  16 touch files the tower edits: `en.json`, `protocol.ts`, timeline
+  message and notice, `RoomNavHeader.svelte`, a sidebar test): no tower
+  stop.  The self-break of 156 healed at 174 (`ac0b625e0`).  Tier 3 at
+  176: full vitest 9320 passed, none failed.
+- 2026-12-14 the user decides that every run lands.  Landing 002 at step
+  176, between releases: the colour names commit as tidied on `main` and
+  the 14 commits made on `main` carried (one stop, the nextest card's tier
+  row next to rows the sync had changed).
