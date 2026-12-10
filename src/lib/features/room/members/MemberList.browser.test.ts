@@ -102,7 +102,6 @@ test('member names have the weight of room names', async () => {
 });
 
 test('a role group label keeps the text colour unless names are coloured', async () => {
-  const { setPreference } = await import('#lib/settings/preferences.svelte.js');
   setPreference('colorNames', false);
   onTestFinished(() => {
     setPreference('colorNames', true);

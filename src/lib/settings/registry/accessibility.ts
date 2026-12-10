@@ -63,18 +63,6 @@ export const accessibilityCategory: SettingsCategory = {
       type: 'boolean',
     },
     {
-      key: 'nameColorCorrection',
-      section: 'name-colors',
-      icon: PaletteIcon,
-      name: 'settings.nameColorCorrection',
-      type: 'select',
-      options: [
-        { value: 'strong', label: 'settings.nameColorCorrectionStrong' },
-        { value: 'weak', label: 'settings.nameColorCorrectionWeak' },
-        { value: 'off', label: 'settings.nameColorCorrectionOff' },
-      ],
-    },
-    {
       key: 'colorNames',
       section: 'name-colors',
       icon: PaletteIcon,
@@ -83,11 +71,25 @@ export const accessibilityCategory: SettingsCategory = {
       type: 'boolean',
     },
     {
+      key: 'nameColorCorrection',
+      section: 'name-colors',
+      icon: PaletteIcon,
+      name: 'settings.nameColorCorrection',
+      type: 'select',
+      gatedBy: 'colorNames',
+      options: [
+        { value: 'strong', label: 'settings.nameColorCorrectionStrong' },
+        { value: 'weak', label: 'settings.nameColorCorrectionWeak' },
+        { value: 'off', label: 'settings.nameColorCorrectionOff' },
+      ],
+    },
+    {
       key: 'renderRoomColors',
       section: 'name-colors',
       icon: PaletteIcon,
       name: 'settings.renderRoomColors',
       type: 'boolean',
+      gatedBy: 'colorNames',
     },
     {
       key: 'renderProfileColors',
@@ -96,6 +98,7 @@ export const accessibilityCategory: SettingsCategory = {
       name: 'settings.renderProfileColors',
       description: 'settings.renderProfileColorsHint',
       type: 'boolean',
+      gatedBy: 'colorNames',
     },
     {
       key: 'reducedMotion',

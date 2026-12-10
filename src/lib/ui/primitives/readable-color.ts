@@ -98,8 +98,9 @@ const NAME_RATIOS: Record<NameColorCorrection, number | null> = {
   off: null,
 };
 
+/** Unless names are coloured, a name or a role takes no colour, wherever it comes from. */
 function nameColorAgainst(color: string | null | undefined, ground: string): string | null {
-  if (!color) return null;
+  if (!color || !preferences.colorNames) return null;
   const ratio = NAME_RATIOS[preferences.nameColorCorrection];
   return ratio === null ? color : readableAgainst(color, ground, ratio);
 }
@@ -114,11 +115,11 @@ export function nameColorOnDark(color: string | null | undefined): string | null
 
 /** A role tag is the room's colour, so it is always corrected. */
 export function roleColorOnLight(color: string | null | undefined): string | null {
-  return color ? readableAgainst(color, LIGHT_GROUND, TEXT_RATIO) : null;
+  return color && preferences.colorNames ? readableAgainst(color, LIGHT_GROUND, TEXT_RATIO) : null;
 }
 
 export function roleColorOnDark(color: string | null | undefined): string | null {
-  return color ? readableAgainst(color, DARK_GROUND, TEXT_RATIO) : null;
+  return color && preferences.colorNames ? readableAgainst(color, DARK_GROUND, TEXT_RATIO) : null;
 }
 
 export interface ProfilePalette {
@@ -138,8 +139,8 @@ export function profilePalette(hero: string, ink: string): ProfilePalette | null
   return { ground: hero, panel: toHex(panel), muted: ink };
 }
 
-export function nameColorOn(color: string, ground: string): string {
-  return readableAgainst(color, ground, TEXT_RATIO);
+export function nameColorOn(color: string, ground: string): string | null {
+  return preferences.colorNames ? readableAgainst(color, ground, TEXT_RATIO) : null;
 }
 
 function mix(from: Lab, to: Lab, amount: number): Lab {
