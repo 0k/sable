@@ -4,7 +4,8 @@
     "showPronouns": false,
     "underlineLinks": false,
     "colorNames": false,
-    "pauseAnimationsWhenInactive": true
+    "pauseAnimationsWhenInactive": true,
+    "showHome": true
   },
   "settingsLocked": {},
   "settingsLevels": {
