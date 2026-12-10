@@ -44,3 +44,33 @@ test('changing one item produces exactly one new entry', () => {
   expect(created).toHaveLength(1);
   expect(created[0].value.item.id).toBe('b');
 });
+
+test('inline thread headers restart after a different thread, a message, or a date divider', () => {
+  const { state, rows } = fixture();
+  const reply = (id: string, root: string, timestamp = 0) => ({
+    ...timelineItem(id, id, { timestamp }),
+    thread_root: root,
+  });
+  state.items = [
+    timelineItem('root'),
+    reply('a', '$root'),
+    reply('b', '$root'),
+    reply('c', '$other'),
+    reply('d', '$root'),
+    timelineItem('normal'),
+    reply('e', '$root'),
+    reply('f', '$root', 172_800_000),
+  ];
+  expect(
+    rows.entries.filter(({ value }) => value.item.event_id !== null).map(({ value }) => value)
+  ).toMatchObject([
+    { threadRunStart: false },
+    { threadRunStart: true },
+    { threadRunStart: false },
+    { threadRunStart: true },
+    { threadRunStart: true },
+    { threadRunStart: false },
+    { threadRunStart: true },
+    { threadRunStart: true },
+  ]);
+});

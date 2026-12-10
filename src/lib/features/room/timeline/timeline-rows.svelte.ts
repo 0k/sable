@@ -21,6 +21,8 @@ export interface RowValue {
   kind: TimelineGroupKind | null;
   collapsed: boolean;
   groupStart: boolean;
+  threadRunStart: boolean;
+  threadRootItem: TimelineItemView | null;
   unreadCount: number;
 }
 
@@ -59,6 +61,8 @@ function sameRow(next: RowValue, previous: RowValue): boolean {
     sameGroup &&
     next.collapsed === previous.collapsed &&
     next.groupStart === previous.groupStart &&
+    next.threadRunStart === previous.threadRunStart &&
+    next.threadRootItem === previous.threadRootItem &&
     next.unreadCount === previous.unreadCount
   );
 }
@@ -102,8 +106,15 @@ export class TimelineRows {
       this.#identity.reconcile(visibleItems);
       const units = groupTimelineRuns(visibleItems);
       const unitItems = units.map((unit) => unit.item);
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt within this derivation
+      const byId = new Map(this.eventItems.map((item) => [item.event_id, item]));
       const next = units.map(({ item, index: source, group, kind }, index) => {
+        const inlineRoot =
+          threadRootId === null && item.thread_root !== item.event_id ? item.thread_root : null;
+        const previous = index === 0 ? undefined : unitItems[index - 1];
         const collapsed =
+          inlineRoot === null &&
+          (threadRootId !== null || !previous?.thread_root) &&
           kind !== 'before_join' &&
           units[index - 1]?.kind !== 'before_join' &&
           !(
@@ -118,13 +129,27 @@ export class TimelineRows {
             group,
             kind,
             collapsed,
-            groupStart: index > 0 && !collapsed,
+            groupStart: index > 0 && !collapsed && inlineRoot === null,
+            threadRunStart: inlineRoot !== null && previous?.thread_root !== inlineRoot,
+            threadRootItem: inlineRoot === null ? null : (byId.get(inlineRoot) ?? null),
             unreadCount:
-              item.content.kind === 'read_marker' ? unreadCountAfter(visibleItems, source) : 0,
+              item.content.kind === 'read_marker'
+                ? unreadCountAfter(
+                    visibleItems
+                      .slice(source + 1)
+                      .filter(
+                        (entry) =>
+                          threadRootId !== null ||
+                          !entry.thread_root ||
+                          entry.thread_root === entry.event_id
+                      ),
+                    -1
+                  )
+                : 0,
           },
         };
-        const previous = this.#previousEntries.get(entry.key);
-        return previous && sameRow(entry.value, previous.value) ? previous : entry;
+        const previousEntry = this.#previousEntries.get(entry.key);
+        return previousEntry && sameRow(entry.value, previousEntry.value) ? previousEntry : entry;
       });
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- memo of the last derivation, never a render source
       this.#previousEntries = new Map(next.map((entry) => [entry.key, entry]));

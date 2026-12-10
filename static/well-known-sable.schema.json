@@ -388,7 +388,7 @@
         "showUnreadCounts": {
           "title": "Show counts on quiet rooms",
           "type": "boolean",
-          "default": false
+          "default": true
         },
         "badgeCountDMsOnly": {
           "title": "Show counts on quiet direct messages",
@@ -1122,7 +1122,7 @@
             "mentions",
             "quiet"
           ],
-          "default": "mentions"
+          "default": "all"
         },
         "notifyOnce": {
           "title": "One alert per room",
@@ -1459,7 +1459,7 @@
         "showUnreadCounts": {
           "title": "Show counts on quiet rooms",
           "type": "boolean",
-          "default": false
+          "default": true
         },
         "badgeCountDMsOnly": {
           "title": "Show counts on quiet direct messages",
@@ -2193,7 +2193,7 @@
             "mentions",
             "quiet"
           ],
-          "default": "mentions"
+          "default": "all"
         },
         "notifyOnce": {
           "title": "One alert per room",

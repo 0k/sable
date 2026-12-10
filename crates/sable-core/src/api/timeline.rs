@@ -9,21 +9,25 @@ use matrix_sdk::ruma::api::client::threads::get_threads::v1::IncludeThreads;
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::events::fully_read::FullyReadEventContent;
 use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType as StoredReceiptType};
-use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, UInt, UserId};
+use matrix_sdk::ruma::{
+    EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, UInt, UserId,
+};
 use matrix_sdk_base::read_receipts::ReadReceipts;
-use matrix_sdk_ui::timeline::{RoomExt, Timeline, TimelineFocus};
+use matrix_sdk_ui::timeline::Timeline;
 use serde::{Deserialize, Serialize};
 
-use super::{Handler, SessionHandler, Json};
+use super::{Handler, Json, SessionHandler};
 use crate::protocol::{
     EditVersionView, PaginationDirection, PinReadStateView, RelationsView, RoomListItemView,
     RoomListOptionsView, RpcCode, RpcError, SubscriptionId, ThreadReplyView, TimelineItemView,
     UnredactedEventView,
 };
-use crate::thread_receipts::thread_receipts;
+
+use crate::thread_receipts::{MainRead, room_events, thread_receipts_for};
+
 use crate::timelines::receipt_thread_root;
 use crate::widgets::RelationsFilter;
-use crate::{Core, ResultExt, SubscriptionKind, view, SignedIn};
+use crate::{Core, ResultExt, SignedIn, SubscriptionKind, view};
 
 domain! {
     subscribe_room_list,
@@ -126,14 +130,19 @@ pub struct SubscribeOk {
     pub subscription: SubscriptionId,
     pub items: Vec<TimelineItemView>,
     pub aggregations: Vec<TimelineItemView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typegen", specta(optional))]
+    pub corrected_read_marker: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typegen", specta(optional))]
+    pub thread_unread: Option<std::collections::BTreeMap<String, u32>>,
 }
 
 impl SessionHandler for SubscribeParams {
     type Ok = SubscribeOk;
 
     async fn run(self, session: &SignedIn) -> Result<SubscribeOk, RpcError> {
-        session.subscribe_timeline(self)
-            .await
+        session.subscribe_timeline(self).await
     }
 }
 
@@ -159,8 +168,7 @@ impl SessionHandler for UnsubscribeParams {
         let has_room = !matches!(removed.kind, SubscriptionKind::Other);
         drop(removed);
         if has_room {
-            session.sync_timeline_rooms_locked(&mut subscribed)
-                .await?;
+            session.sync_timeline_rooms_locked(&mut subscribed).await?;
         }
         Ok(())
     }
@@ -207,7 +215,8 @@ impl SessionHandler for PaginateParams {
             count,
         } = self;
         let (timeline, focused, thread) = session
-            .state().subscriptions
+            .state()
+            .subscriptions
             .lock()
             .get(&subscription)
             .and_then(|subscription| {
@@ -263,13 +272,14 @@ impl SessionHandler for FetchEventDetailsParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.fetch_event_details(
-            &self.room_id,
-            &self.event_id,
-            self.thread_root.as_ref(),
-            self.subscription,
-        )
-        .await
+        session
+            .fetch_event_details(
+                &self.room_id,
+                &self.event_id,
+                self.thread_root.as_ref(),
+                self.subscription,
+            )
+            .await
     }
 }
 
@@ -311,16 +321,17 @@ impl SessionHandler for EventsParams {
     type Ok = Vec<Json>;
 
     async fn run(self, session: &SignedIn) -> Result<Vec<Json>, RpcError> {
-        session.room_timeline_events(
-            &self.room_id,
-            &self.event_type,
-            self.msgtype.as_deref(),
-            self.state_key.as_deref(),
-            self.limit,
-            self.since.as_ref(),
-        )
-        .await
-        .map(|events| events.into_iter().map(Json).collect())
+        session
+            .room_timeline_events(
+                &self.room_id,
+                &self.event_type,
+                self.msgtype.as_deref(),
+                self.state_key.as_deref(),
+                self.limit,
+                self.since.as_ref(),
+            )
+            .await
+            .map(|events| events.into_iter().map(Json).collect())
     }
 }
 
@@ -493,7 +504,9 @@ impl SessionHandler for UnredactedEventParams {
     type Ok = UnredactedEventView;
 
     async fn run(self, session: &SignedIn) -> Result<UnredactedEventView, RpcError> {
-        session.unredacted_event(&self.room_id, &self.event_id).await
+        session
+            .unredacted_event(&self.room_id, &self.event_id)
+            .await
     }
 }
 
@@ -564,53 +577,144 @@ async fn past_hidden_events(timeline: &Timeline, event_id: &EventId) -> OwnedEve
     event_id.to_owned()
 }
 
+async fn fully_read_marker(session: &SignedIn, room: &matrix_sdk::Room) -> Option<OwnedEventId> {
+    session
+        .core()
+        .with_open_stores(async || room.account_data_static::<FullyReadEventContent>().await)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|raw| raw.deserialize().ok())
+        .map(|event| event.content.event_id)
+}
+
+/// For a read position the room cache does not order, such as one of an
+/// event-focused timeline: the latest event this timeline shows up to it that
+/// is not a thread reply.
+async fn timeline_main_read(timeline: &Timeline, through: &EventId) -> Option<MainRead> {
+    let items = timeline.items().await;
+    let shown = || {
+        items.iter().rev().filter_map(|item| {
+            let event = item.as_event()?;
+            Some((event.event_id()?, event))
+        })
+    };
+    let skipped = shown().position(|(id, _)| id == through).unwrap_or(0);
+    let (target, _) = shown()
+        .skip(skipped)
+        .find(|(_, event)| event.content().thread_root().is_none())?;
+    Some(MainRead {
+        target: target.to_owned(),
+        unread: true,
+        marker_behind: true,
+    })
+}
+
 impl SessionHandler for MarkReadParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        let receipt_type = if session.core().settings.private_receipts.load(Ordering::Relaxed) {
+        let receipt_type = if session
+            .core()
+            .settings
+            .private_receipts
+            .load(Ordering::Relaxed)
+        {
             ReceiptType::ReadPrivate
         } else {
             ReceiptType::Read
         };
 
-        let Some(event_id) = self.event_id else {
+        if self.thread_root.is_none() {
             let room = session.room(&self.room_id)?;
-            let timeline = room
-                .timeline_builder()
-                .with_focus(TimelineFocus::Live {
-                    hide_threaded_events: false,
-                })
-                .build()
-                .await
-                .or_failed(session.core(), "build_mark_read_timeline")?;
-            receipt_sent(session.core(), timeline
-                .mark_as_read(receipt_type.clone()).await)?;
-            // The cached live timeline already hides threaded events, which is the main one.
-            let main = session.timeline(&self.room_id).await?;
-            receipt_sent(session.core(), main.mark_as_read(receipt_type).await)?;
-            if self.fully_read {
-                receipt_sent(session.core(), timeline
-                    .mark_as_read(ReceiptType::FullyRead).await)?;
+            let timeline = session
+                .subscribed_timeline(&self.room_id, None, self.subscription)
+                .await?;
+            // Without an event, an explicit action on the whole room: it reads
+            // the threads too. With one, the main view was read up to it.
+            let whole_room = self.event_id.is_none();
+            let through = if let Some(id) = self.event_id.as_deref() {
+                past_hidden_events(&timeline, id).await
+            } else {
+                let Some(latest) = timeline.latest_event_id().await else {
+                    return Ok(());
+                };
+                latest
+            };
+            let marker = if self.fully_read && !whole_room {
+                fully_read_marker(session, &room).await
+            } else {
+                None
+            };
+            let mut read =
+                crate::thread_receipts::main_read(&room, &through, marker.as_deref()).await;
+            if read.is_none() {
+                read = Some(timeline_main_read(&timeline, &through).await);
             }
+            let read = read.flatten();
+            if whole_room {
+                room.send_single_receipt(
+                    receipt_type.clone(),
+                    ReceiptThread::Unthreaded,
+                    through.clone(),
+                )
+                .await
+                .or_failed(session.core(), "send_unthreaded_receipt")?;
+            }
+            if let Some(read) = &read
+                && read.unread
+            {
+                room.send_single_receipt(receipt_type, ReceiptThread::Main, read.target.clone())
+                    .await
+                    .or_failed(session.core(), "send_main_receipt")?;
+            }
+            if self.fully_read && whole_room {
+                receipt_sent(
+                    session.core(),
+                    timeline
+                        .send_single_receipt(ReceiptType::FullyRead, through)
+                        .await,
+                )?;
+            } else if self.fully_read
+                && let Some(read) = read
+                && read.marker_behind
+            {
+                room.send_multiple_receipts(Receipts::new().fully_read_marker(read.target))
+                    .await
+                    .or_failed(session.core(), "set_fully_read")?;
+            }
+            return Ok(());
+        }
+
+        let Some(event_id) = self.event_id else {
             return Ok(());
         };
 
         let room = session.room(&self.room_id)?;
         let thread_root = receipt_thread_root(&room, &event_id, self.thread_root.clone()).await;
         let timeline = if thread_root == self.thread_root {
-            session.subscribed_timeline(&self.room_id, thread_root.as_ref(), self.subscription)
+            session
+                .subscribed_timeline(&self.room_id, thread_root.as_ref(), self.subscription)
                 .await?
         } else {
-            session.timeline_for(&self.room_id, thread_root.as_ref())
+            session
+                .timeline_for(&self.room_id, thread_root.as_ref())
                 .await?
         };
         let receipt_target = past_hidden_events(&timeline, &event_id).await;
-        receipt_sent(session.core(), timeline
-            .send_single_receipt(receipt_type, receipt_target).await)?;
+        receipt_sent(
+            session.core(),
+            timeline
+                .send_single_receipt(receipt_type, receipt_target)
+                .await,
+        )?;
         if self.fully_read && thread_root.is_none() {
-            receipt_sent(session.core(), timeline
-                .send_multiple_receipts(Receipts::new().fully_read_marker(event_id)).await)?;
+            receipt_sent(
+                session.core(),
+                timeline
+                    .send_multiple_receipts(Receipts::new().fully_read_marker(event_id))
+                    .await,
+            )?;
         }
         Ok(())
     }
@@ -629,7 +733,8 @@ impl SessionHandler for SetFullyReadParams {
     type Ok = ();
 
     async fn run(self, session: &SignedIn) -> Result<(), RpcError> {
-        session.room(&self.room_id)?
+        session
+            .room(&self.room_id)?
             .send_multiple_receipts(Receipts::new().fully_read_marker(self.event_id))
             .await
             .or_failed(session.core(), "set_fully_read")
@@ -677,7 +782,8 @@ impl SessionHandler for ReadMarkerParams {
     async fn run(self, session: &SignedIn) -> Result<Option<String>, RpcError> {
         let room = session.room(&self.room_id)?;
         let fully_read = session
-            .core().with_open_stores(async || room.account_data_static::<FullyReadEventContent>().await)
+            .core()
+            .with_open_stores(async || room.account_data_static::<FullyReadEventContent>().await)
             .await
             .or_failed(session.core(), "read_marker")?
             .and_then(|raw| raw.deserialize().ok())
@@ -787,38 +893,31 @@ impl SessionHandler for UnreadDiagnosticsParams {
     async fn run(self, session: &SignedIn) -> Result<UnreadDiagnosticsView, RpcError> {
         let room = session.room(&self.room_id)?;
         let server = room.unread_notification_counts();
-        let mut threads = thread_receipts(&room)
+        let events = room_events(&room).await;
+        let mut threads = thread_receipts_for(&room, &events, &self.thread_roots)
             .await
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
-        if let Some(cache) = room.client().event_cache() {
-            for root in &self.thread_roots {
-                if let Ok(Some(info)) = cache.thread_info(room.room_id(), root).await {
-                    threads.insert(root.clone(), info.read_receipts);
-                }
-            }
-        }
         let mut unthreaded_receipt_timestamp = None;
         let mut stored = std::collections::BTreeMap::new();
         if let Some(user_id) = room.client().user_id() {
             let (unthreaded, receipts) = session
-                .core().with_open_stores(async || {
+                .core()
+                .with_open_stores(async || {
                     futures_util::join!(
                         newest_stored_receipt(&room, ReceiptThread::Unthreaded, user_id),
-                        futures_util::future::join_all(self.thread_roots.into_iter().map(
-                            |root| {
-                                let room = &room;
-                                async move {
-                                    let resolved = newest_stored_receipt(
-                                        room,
-                                        ReceiptThread::Thread(root.clone()),
-                                        user_id,
-                                    )
-                                    .await;
-                                    (root, resolved)
-                                }
-                            },
-                        )),
+                        futures_util::future::join_all(self.thread_roots.into_iter().map(|root| {
+                            let room = &room;
+                            async move {
+                                let resolved = newest_stored_receipt(
+                                    room,
+                                    ReceiptThread::Thread(root.clone()),
+                                    user_id,
+                                )
+                                .await;
+                                (root, resolved)
+                            }
+                        },)),
                     )
                 })
                 .await;
@@ -833,11 +932,6 @@ impl SessionHandler for UnreadDiagnosticsParams {
         let mut thread_reads = Vec::with_capacity(threads.len());
         for (root, receipts) in threads {
             let mut read = read_diagnostics(&receipts);
-            if receipts.latest_active.is_none() {
-                read.unread = 0;
-                read.notifying = 0;
-                read.highlight = 0;
-            }
             let mut receipt_timestamp = None;
             if let Some((event, ts)) = stored.remove(&root)
                 && (read.receipt_event_id.is_none()
@@ -859,8 +953,11 @@ impl SessionHandler for UnreadDiagnosticsParams {
                 read,
             });
         }
+        let main = crate::thread_receipts::corrected_main_receipts(&room, &events)
+            .await
+            .unwrap_or_else(|| room.read_receipts());
         Ok(UnreadDiagnosticsView {
-            main: read_diagnostics(&room.read_receipts()),
+            main: read_diagnostics(&main),
             server_notifications: count(server.notification_count),
             server_highlights: count(server.highlight_count),
             unthreaded_receipt_timestamp,
@@ -895,19 +992,20 @@ impl SessionHandler for RoomEventRelationsParams {
     type Ok = RelationsView;
 
     async fn run(self, session: &SignedIn) -> Result<RelationsView, RpcError> {
-        session.room_event_relations(
-            &self.room_id,
-            &self.event_id,
-            RelationsFilter {
-                rel_type: self.rel_type.as_deref(),
-                event_type: self.event_type.as_deref(),
-                from: self.from.as_deref(),
-                to: self.to.as_deref(),
-                limit: self.limit,
-                direction: self.direction,
-            },
-        )
-        .await
+        session
+            .room_event_relations(
+                &self.room_id,
+                &self.event_id,
+                RelationsFilter {
+                    rel_type: self.rel_type.as_deref(),
+                    event_type: self.event_type.as_deref(),
+                    from: self.from.as_deref(),
+                    to: self.to.as_deref(),
+                    limit: self.limit,
+                    direction: self.direction,
+                },
+            )
+            .await
     }
 }
 

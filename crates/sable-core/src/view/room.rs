@@ -18,6 +18,7 @@ use matrix_sdk::ruma::events::{
 };
 use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{EventId, OwnedMxcUri, OwnedRoomId, OwnedUserId, RoomId, UserId};
+use matrix_sdk_base::read_receipts::ReadReceipts;
 use matrix_sdk_ui::{eyeball_im, room_list_service::RoomListItem};
 
 use crate::api::rooms::RoomKind;
@@ -37,6 +38,10 @@ use super::{authored_body, per_message_profile};
     reason = "wire type mirroring the protocol"
 )]
 pub struct RoomInfo {
+    pub(crate) thread_roots: Vec<ruma::OwnedEventId>,
+    pub(crate) thread_unread: RoomUnreadView,
+    pub(crate) corrected_main_receipts: Option<ReadReceipts>,
+    pub(crate) main_room_mentions: u32,
     pub room_kind: Option<RoomKind>,
     pub is_direct: bool,
     pub is_tombstoned: bool,
@@ -94,8 +99,16 @@ pub fn room_list_item<S: BuildHasher>(
         .as_ref()
         .and_then(|event| event.event_id.as_deref());
     let every_encrypted = crate::push_rules::pushes_every_encrypted_event(rules);
-    let (unread, highlight) = unread_counts(item, latest_event_id, every_encrypted);
-    let notifying = notifying_count(item, latest_event_id, every_encrypted);
+    let (main_unread, main_notifying, main_highlight) = main_counts(
+        item,
+        latest_event_id,
+        every_encrypted,
+        info.and_then(|info| info.corrected_main_receipts.as_ref()),
+    );
+    let thread = info.map_or_else(RoomUnreadView::default, |info| info.thread_unread);
+    let unread = main_unread.saturating_add(thread.unread);
+    let highlight = main_highlight.saturating_add(thread.highlight);
+    let notifying = main_notifying.saturating_add(thread.notifying);
     let marked_unread = item.is_marked_unread();
     let notification = crate::push_rules::room_settings(
         rules,
@@ -159,6 +172,10 @@ pub fn room_list_item<S: BuildHasher>(
             .map(|info| info.group_members.clone())
             .unwrap_or_default(),
     };
+    view.counts.room_mentions = info
+        .map_or(0, |info| info.main_room_mentions.min(main_highlight))
+        .saturating_add(thread.room_mentions)
+        .min(view.counts.highlight);
     nicknames.apply_room(&mut view, info.is_some_and(|info| info.explicit_name));
     apply_avatar_override(&mut view, info);
     view
@@ -183,6 +200,7 @@ pub const fn room_counts(
             unread: 0,
             notifying: 0,
             highlight: 0,
+            room_mentions: 0,
             marked,
         };
     }
@@ -198,8 +216,31 @@ pub const fn room_counts(
             highlight
         },
         highlight,
+        room_mentions: 0,
         marked,
     }
+}
+
+fn main_counts(
+    item: &RoomListItem,
+    latest_event_id: Option<&EventId>,
+    every_encrypted: bool,
+    correction: Option<&ReadReceipts>,
+) -> (u32, u32, u32) {
+    if let Some(receipts) = correction {
+        let count = |value| u32::try_from(value).unwrap_or(u32::MAX);
+        return (
+            count(receipts.num_unread),
+            count(receipts.num_notifications),
+            count(receipts.num_mentions),
+        );
+    }
+    let (unread, highlight) = unread_counts(item, latest_event_id, every_encrypted);
+    (
+        unread,
+        notifying_count(item, latest_event_id, every_encrypted),
+        highlight,
+    )
 }
 
 pub(crate) fn unread_counts(
@@ -745,6 +786,10 @@ fn event_state_key(event: &str) -> Option<String> {
         .map(|event| event.state_key)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "assemble the room row and its unread state together"
+)]
 async fn room_info(room: &Room, previous: Option<&RoomInfo>) -> RoomInfo {
     let room_kind = RoomKind::from_room_type(room.room_type().as_ref());
     let is_tombstoned = room.is_tombstoned();
@@ -789,7 +834,36 @@ async fn room_info(room: &Room, previous: Option<&RoomInfo>) -> RoomInfo {
         Vec::new()
     };
 
+    let events = crate::thread_receipts::room_events(room).await;
+    let threads = crate::thread_receipts::thread_receipts_for(room, &events, &[]).await;
+    let mut thread_unread = RoomUnreadView::default();
+    let count = |value| u32::try_from(value).unwrap_or(u32::MAX);
+    for (root, receipts) in &threads {
+        thread_unread.unread = thread_unread
+            .unread
+            .saturating_add(count(receipts.num_unread));
+        thread_unread.notifying = thread_unread
+            .notifying
+            .saturating_add(count(receipts.num_notifications));
+        thread_unread.highlight = thread_unread
+            .highlight
+            .saturating_add(count(receipts.num_mentions));
+        thread_unread.room_mentions = thread_unread.room_mentions.saturating_add(
+            crate::thread_receipts::room_mentions(room, &events, receipts, Some(root))
+                .min(count(receipts.num_mentions)),
+        );
+    }
+    let corrected_main_receipts =
+        crate::thread_receipts::corrected_main_receipts(room, &events).await;
+    let main_room_mentions = corrected_main_receipts.as_ref().map_or_else(
+        || crate::thread_receipts::room_mentions(room, &events, &room.read_receipts(), None),
+        |receipts| crate::thread_receipts::room_mentions(room, &events, receipts, None),
+    );
     RoomInfo {
+        thread_roots: threads.into_iter().map(|(root, _)| root).collect(),
+        thread_unread,
+        corrected_main_receipts,
+        main_room_mentions,
         room_kind,
         is_direct,
         is_tombstoned,

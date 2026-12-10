@@ -282,6 +282,7 @@ test('paints the persisted room list before the subscription answers', async () 
     unread: 2,
     notifying: 2,
     highlight: 0,
+    room_mentions: 0,
     marked: false,
   });
   expect(roomList.quietRoomIds).toEqual(new Set([room.room_id]));
@@ -627,12 +628,14 @@ test('badges, quiet rooms and sections come from the core and replace each other
   expect(roomList.unreadFor(quiet)).toEqual({
     unread: 4,
     highlight: 1,
+    room_mentions: 0,
     marked: false,
     notifying: 4,
   });
   expect(roomList.badgeUnreadFor(quiet)).toEqual({
     unread: 1,
     highlight: 1,
+    room_mentions: 0,
     marked: false,
     notifying: 0,
   });

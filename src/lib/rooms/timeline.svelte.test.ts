@@ -22,7 +22,10 @@ class FakeCore {
     return () => this.listeners.delete(listener);
   }
 
-  subscribeTimeline(roomId: string, focus: TimelineFocusView) {
+  subscribeTimeline(
+    roomId: string,
+    focus: TimelineFocusView
+  ): Promise<{ subscription: number; items: TimelineItemView[]; aggregations: TimelineItemView[]; corrected_read_marker?: string }> {
     this.subscribeCalls.push({ roomId, focus });
     return Promise.resolve({ subscription: 1, items: [item('initial')], aggregations: [] });
   }
@@ -438,6 +441,22 @@ test.each(['marker', 'event'] as const)(
     if (boundary === 'marker') expect(marker).not.toHaveBeenCalled();
   }
 );
+
+test('uses the corrected live boundary without looking up the SDK marker', async () => {
+  const core = new FakeCore();
+  vi.spyOn(core, 'subscribeTimeline').mockResolvedValue({
+    subscription: 1,
+    items: [item('old'), item('read'), item('first')],
+    aggregations: [],
+    corrected_read_marker: '$read',
+  });
+  const marker = vi.spyOn(core, 'readMarker');
+  const timeline = new RoomTimeline(core as unknown as CoreClient);
+  await timeline.start('!room:example.org', null, false, true);
+  expect(timeline.readMarkerEventId).toBe('$read');
+  expect(timeline.mode).toEqual({ kind: 'live' });
+  expect(marker).not.toHaveBeenCalled();
+});
 
 test.each(['missing', 'failure'] as const)(
   'opens live when the unread marker is %s',
