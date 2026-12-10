@@ -38,6 +38,25 @@ fn a_saved_proxy_without_its_key_is_an_error() {
 
 #[test]
 fn a_change_applies_without_a_restart_until_signed_in() {
+    // Under `cargo test` the tests are threads of one process, and a client one of them builds
+    // while the proxy is set keeps it for good: the change is made in a process of its own.
+    if std::env::var_os("SABLE_TEST_OWN_PROCESS").is_none() {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg("network_proxy::tests::a_change_applies_without_a_restart_until_signed_in")
+            .env("SABLE_TEST_OWN_PROCESS", "1")
+            .output()
+            .unwrap();
+        let report = String::from_utf8_lossy(&child.stdout);
+        // A name that matches no test also exits with success.
+        assert!(
+            child.status.success() && report.contains("1 passed"),
+            "{report}{}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+        return;
+    }
+
     let dir = tempfile::tempdir().unwrap();
     assert!(install(dir.path()).is_none());
     assert!(!crate::tls::proxy_configured());
