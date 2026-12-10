@@ -7,6 +7,8 @@ import { isTauri } from '@tauri-apps/api/core';
 import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
 import { deployment } from '#lib/deployment/deployment.js';
 import { LOGGED_IN_MARKER } from '#lib/features/auth/flow/auth-flow.svelte.js';
+import { applySettingsLevels } from '#lib/settings/levels.svelte.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import HomeLanding from './HomeLanding.svelte';
 import SettingsChangesCard from './SettingsChangesCard.svelte';
 
@@ -118,6 +120,49 @@ test('links new and changed settings and skips unsupported ones', () => {
   expect(screen.getByText('New')).toBeInTheDocument();
   expect(screen.getByText('Default changed')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /login/i })).not.toBeInTheDocument();
+});
+
+test('leaves out the settings the deployment hides, and the advanced ones until they are on', async () => {
+  const { settingsLevels } = parseRuntimeConfig({
+    settingsLevels: { settings: { showAllTimestamps: 'hidden', twitterEmoji: 'advanced' } },
+  });
+  try {
+    applySettingsLevels(settingsLevels);
+    render(SettingsChangesCard, { changes, version: '' });
+    expect(screen.queryByText('New and changed settings')).not.toBeInTheDocument();
+
+    setPreference('advancedSettings', true);
+
+    expect(await screen.findByRole('link', { name: 'Twitter emoji' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Show the time on every message' })
+    ).not.toBeInTheDocument();
+  } finally {
+    applySettingsLevels(parseRuntimeConfig({}).settingsLevels);
+    setPreference('advancedSettings', false);
+  }
+});
+
+test('announces the advanced settings switch only where the deployment files something as advanced', () => {
+  const added = { upcoming: { added: ['advancedSettings'], changed: [] } };
+  const { unmount } = render(SettingsChangesCard, { changes: added, version: '' });
+  expect(screen.queryByText('New and changed settings')).not.toBeInTheDocument();
+  unmount();
+
+  const { settingsLevels } = parseRuntimeConfig({
+    settingsLevels: { settings: { twitterEmoji: 'advanced' } },
+  });
+  try {
+    applySettingsLevels(settingsLevels);
+    render(SettingsChangesCard, { changes: added, version: '' });
+
+    expect(screen.getByRole('link', { name: 'Advanced settings' })).toHaveAttribute(
+      'href',
+      '/settings/developer?focus=advanced-settings'
+    );
+  } finally {
+    applySettingsLevels(parseRuntimeConfig({}).settingsLevels);
+  }
 });
 
 test('stays hidden when the running release has no changes', () => {

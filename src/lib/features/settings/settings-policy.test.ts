@@ -1,0 +1,829 @@
+// @vitest-environment happy-dom
+
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { parseRuntimeConfig, type SettingsLevels } from '#lib/config/runtime-config.js';
+import { isRecord } from '#lib/guards.js';
+import { DEFAULTS, type Preferences, type PreferenceSpec } from '#lib/settings/definitions.js';
+
+import en from '../../../locales/en.json';
+import { panelComponents } from './category-panels.js';
+import { findStandaloneSection, settingsNavGroups } from './sections.js';
+
+/** The settings policy both of our builds carry; see `packaging/0k/README.md`. */
+const POLICY = join(process.cwd(), 'packaging/0k/settings-policy.json');
+const POLICY_KEYS = ['settingsDefaults', 'settingsLocked', 'settingsLevels'];
+const LEVEL_KEYS = ['default', 'settings', 'panels', 'pages'];
+const LEVELS = ['shown', 'advanced', 'hidden'] as const;
+/** As in the settings reference, `docs/settings.md`. */
+const PLATFORM_DEFAULTS = new Set(['reducedMotion', 'useCustomTitleBar']);
+
+type Level = (typeof LEVELS)[number];
+
+interface Row {
+  key: string;
+  page: string;
+  section: string;
+  label: string;
+  /** The panel that draws it, when it is no row of its own. */
+  panel?: string;
+  /** The setting that has to be on for this one to do anything. */
+  needs?: string;
+  /** It shows whatever the levels say, as the switch of the advanced settings has to. */
+  levelFree: boolean;
+}
+
+interface Panel {
+  id: string;
+  page: string;
+  section?: string;
+  label: string;
+  /** Drawn by its page whatever the registry says, so only the page can hide it. */
+  drawnByPage: boolean;
+}
+
+interface Catalog {
+  specs: Map<string, PreferenceSpec>;
+  accepts: (key: string, value: unknown) => boolean;
+  rows: Map<string, Row>;
+  panels: Map<string, Panel>;
+  /** Panel drawing a setting that has no row, as far as their anchors tell. */
+  drawnBy: (key: string) => string | undefined;
+  pages: Map<string, Page>;
+  /** Reads the settings as they are under these levels, advanced settings off. */
+  under: <T>(levels: SettingsLevels, read: () => T) => T;
+  /** Whether the settings offer the switch that shows the advanced ones. */
+  offersAdvanced: () => boolean;
+}
+
+interface Page {
+  /** Pages and sections may be named after what the levels leave them to show. */
+  label: () => string;
+  sections: { id: string; label: () => string }[];
+  /** A page with content of its own, whatever its settings. */
+  drawsItself: boolean;
+}
+
+interface Entry {
+  kind: 'setting' | 'panel';
+  name: string;
+  /** Empty for a setting with no row: no level reaches it. */
+  level: Level | '';
+  why: string;
+  policy: string;
+  builtIn: string;
+  label: string;
+}
+
+interface Review {
+  errors: string[];
+  warnings: string[];
+  unnamed: string[];
+  rest: Level;
+  pages: {
+    id: string;
+    label: string;
+    level: Level;
+    named: boolean;
+    sections: { label: string; entries: Entry[] }[];
+  }[];
+  rowless: Entry[];
+}
+
+function translate(key: string): string {
+  const value = key.split('.').reduce<unknown>((node, part) => {
+    return isRecord(node) ? node[part] : undefined;
+  }, en);
+  return typeof value === 'string' ? value : key;
+}
+
+async function loadCatalog(): Promise<Catalog> {
+  vi.resetModules();
+  // Telemetry and desktop settings are only registered where they apply.
+  vi.stubEnv('VITE_SENTRY_DSN', 'https://key@example.org/1');
+  vi.stubGlobal('sableElectron', {});
+  const { preferenceSpecs, sanitize } = await import('#lib/settings/definitions.js');
+  const { settingFocusId, settingsCategories, settingsPanels, STANDALONE_PAGE_NAMES } =
+    await import('#lib/settings/registry.js');
+  const { applySettingsLevels, offersAdvancedSettings, showsSetting } =
+    await import('#lib/settings/levels.svelte.js');
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+
+  const under: Catalog['under'] = (levels, read) => {
+    applySettingsLevels(levels);
+    try {
+      return read();
+    } finally {
+      applySettingsLevels(parseRuntimeConfig({}).settingsLevels);
+    }
+  };
+  const allHidden = parseRuntimeConfig({ settingsLevels: { default: 'hidden' } }).settingsLevels;
+
+  const specs = new Map(preferenceSpecs().map((spec) => [spec.key as string, spec]));
+  const unset = Object.fromEntries([...specs.keys()].map((key) => [key, undefined]));
+  const rows = new Map<string, Row>();
+  const panels = new Map<string, Panel>();
+  const anchors = new Map<string, string>();
+  const pages: Catalog['pages'] = new Map();
+  for (const category of settingsCategories) {
+    pages.set(category.id, {
+      label: () => translate(category.name),
+      sections: category.sections.map((section) => ({
+        id: section.id,
+        label: () => translate(section.name),
+      })),
+      drawsItself: findStandaloneSection(category.id) !== undefined,
+    });
+    for (const item of category.items) {
+      if (rows.has(item.key)) continue;
+      rows.set(item.key, {
+        key: item.key,
+        page: category.id,
+        section: item.section,
+        label: translate(item.name),
+        panel: item.panel,
+        needs: item.gatedBy,
+        levelFree: under(allHidden, () => showsSetting(item.key)),
+      });
+    }
+    for (const panel of settingsPanels[category.id] ?? []) {
+      const names = (panel.targets ?? []).map((target) => translate(target.name));
+      panels.set(panel.id, {
+        id: panel.id,
+        page: category.id,
+        section: panel.section,
+        label: names.length > 3 ? `${names.slice(0, 3).join(', ')}…` : names.join(', '),
+        drawnByPage: !(panel.id in panelComponents),
+      });
+      for (const anchor of [panel.id, ...(panel.targets ?? []).map((target) => target.focusId)]) {
+        if (anchor !== undefined) anchors.set(anchor, panel.id);
+      }
+    }
+  }
+  for (const [id, name] of Object.entries(STANDALONE_PAGE_NAMES)) {
+    if (!pages.has(id))
+      pages.set(id, { label: () => translate(name ?? id), sections: [], drawsItself: true });
+  }
+  const order = settingsNavGroups.flatMap((group) => group.sections);
+  const position = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+
+  return {
+    specs,
+    accepts: (key, value) => {
+      const kept = sanitize({ [key]: value }, unset as unknown as Preferences);
+      return JSON.stringify((kept as Record<string, unknown>)[key]) === JSON.stringify(value);
+    },
+    rows,
+    panels,
+    drawnBy: (key) => {
+      const anchor = settingFocusId(key);
+      const found = [...anchors.keys()]
+        .filter((candidate) => anchor === candidate || anchor.startsWith(`${candidate}-`))
+        .sort((a, b) => b.length - a.length)[0];
+      return anchors.get(found);
+    },
+    pages: new Map([...pages].sort(([a], [b]) => position(a) - position(b))),
+    under,
+    offersAdvanced: offersAdvancedSettings,
+  };
+}
+
+function isLevel(value: unknown): value is Level {
+  return LEVELS.some((level) => level === value);
+}
+
+function strictest(...levels: Level[]): Level {
+  return LEVELS[Math.max(...levels.map((level) => LEVELS.indexOf(level)))];
+}
+
+function mostVisible(levels: readonly string[]): Level {
+  return LEVELS.find((level) => levels.includes(level)) ?? 'hidden';
+}
+
+/** Checks a policy against the settings of this build and says what it decides for each. */
+function review(catalog: Catalog, policy: unknown): Review {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const unnamed: string[] = [];
+  const notALevel = (value: unknown) =>
+    `${JSON.stringify(value)} is not a level (${LEVELS.join(', ')})`;
+  const part = (source: Record<string, unknown>, key: string, path: string) => {
+    const value = source[key];
+    if (value === undefined || isRecord(value)) return value ?? {};
+    errors.push(`${path}: not an object`);
+    return {};
+  };
+
+  if (!isRecord(policy)) errors.push('the policy is not a JSON object');
+  const root = isRecord(policy) ? policy : {};
+  for (const key of Object.keys(root)) {
+    if (!POLICY_KEYS.includes(key))
+      errors.push(`${key}: not a key of a settings policy (${POLICY_KEYS.join(', ')})`);
+  }
+
+  const values = {
+    default: part(root, 'settingsDefaults', 'settingsDefaults'),
+    locked: part(root, 'settingsLocked', 'settingsLocked'),
+  };
+  for (const [name, entries] of [
+    ['settingsDefaults', values.default],
+    ['settingsLocked', values.locked],
+  ] as const) {
+    for (const [key, value] of Object.entries(entries)) {
+      if (!catalog.specs.has(key)) errors.push(`${name}.${key}: no such setting`);
+      else if (!catalog.accepts(key, value))
+        errors.push(`${name}.${key}: ${JSON.stringify(value)} is not a value of this setting`);
+    }
+  }
+
+  const levels = part(root, 'settingsLevels', 'settingsLevels');
+  for (const key of Object.keys(levels)) {
+    if (!LEVEL_KEYS.includes(key))
+      errors.push(`settingsLevels.${key}: not one of ${LEVEL_KEYS.join(', ')}`);
+  }
+  if (levels.default !== undefined && !isLevel(levels.default))
+    errors.push(`settingsLevels.default: ${notALevel(levels.default)}`);
+  const named = {
+    settings: part(levels, 'settings', 'settingsLevels.settings'),
+    panels: part(levels, 'panels', 'settingsLevels.panels'),
+    pages: part(levels, 'pages', 'settingsLevels.pages'),
+  };
+  const unknown = {
+    settings: (key: string) => {
+      const row = catalog.rows.get(key);
+      if (row?.levelFree) return 'shows whenever a setting is advanced, no level reaches it';
+      if (row?.panel) return `drawn by the panel ${row.panel}: name that panel`;
+      if (row) return null;
+      if (!catalog.specs.has(key)) return 'no such setting';
+      const panel = catalog.drawnBy(key);
+      return panel
+        ? `no row of its own, the panel ${panel} draws it: name that panel`
+        : 'no row in the settings pages';
+    },
+    panels: (id: string) => {
+      const panel = catalog.panels.get(id);
+      if (!panel) return 'no such panel';
+      return panel.drawnByPage ? `drawn by its page ${panel.page}: name that page` : null;
+    },
+    pages: (id: string) => (catalog.pages.has(id) ? null : 'no such page'),
+  };
+  for (const kind of ['settings', 'panels', 'pages'] as const) {
+    for (const [name, level] of Object.entries(named[kind])) {
+      const problem = unknown[kind](name);
+      if (problem) errors.push(`settingsLevels.${kind}.${name}: ${problem}`);
+      if (!isLevel(level)) errors.push(`settingsLevels.${kind}.${name}: ${notALevel(level)}`);
+    }
+  }
+
+  // From here on, what the app makes of the policy.
+  const applied = parseRuntimeConfig(root).settingsLevels;
+  const offersAdvanced = catalog.under(applied, catalog.offersAdvanced);
+  for (const row of catalog.rows.values()) {
+    const level = applied.pages[row.page] ?? 'shown';
+    if (row.levelFree && offersAdvanced && level !== 'shown')
+      errors.push(
+        `settingsLevels.pages.${row.page}: ${level} puts the switch that shows the advanced settings out of reach`
+      );
+  }
+  const decided = (key: string) =>
+    [
+      key in values.default ? `default ${JSON.stringify(values.default[key])}` : '',
+      key in values.locked ? `locked ${JSON.stringify(values.locked[key])}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+  const builtIn = (key: string) =>
+    PLATFORM_DEFAULTS.has(key)
+      ? 'built-in by platform'
+      : `built-in ${JSON.stringify(catalog.specs.get(key)?.default)}`;
+  const shownAt = new Map<string, Level>();
+
+  const pages = catalog.under(applied, () =>
+    [...catalog.pages].map(([id, page]) => {
+      // A page left unnamed caps nothing.
+      const cap: Level = applied.pages[id] ?? 'shown';
+      if (!(id in named.pages)) unnamed.push(`page ${id}`);
+      /** The level of a setting or a panel of this page, and what gave it. */
+      const placed = (kind: 'settings' | 'panels', name: string, drawnBy?: string) => {
+        const isNamed = name in applied[kind];
+        const own = applied[kind][name] ?? applied.default;
+        const level = strictest(cap, own);
+        if (isNamed && level !== own && !drawnBy)
+          warnings.push(`settingsLevels.${kind}.${name}: ${own}, but its page ${id} is ${cap}`);
+        const cause = drawnBy ?? (isNamed ? 'named' : 'not named');
+        return { level, why: level === own ? cause : `page ${id}` };
+      };
+      const settingEntry = (row: Row): Entry => {
+        const place = row.levelFree
+          ? { level: LEVELS[0], why: 'no level' }
+          : row.panel
+            ? placed('panels', row.panel, `panel ${row.panel}`)
+            : placed('settings', row.key);
+        if (!row.panel && !row.levelFree && !(row.key in named.settings))
+          unnamed.push(`setting ${row.key}`);
+        shownAt.set(row.key, place.level);
+        return {
+          kind: 'setting',
+          name: row.key,
+          ...place,
+          policy: decided(row.key),
+          builtIn: builtIn(row.key),
+          label: row.label,
+        };
+      };
+      const panelEntry = (panel: Panel): Entry => {
+        if (!panel.drawnByPage && !(panel.id in named.panels)) unnamed.push(`panel ${panel.id}`);
+        const place = panel.drawnByPage
+          ? { level: cap, why: `page ${id}` }
+          : placed('panels', panel.id);
+        return {
+          kind: 'panel',
+          name: panel.id,
+          ...place,
+          policy: '',
+          builtIn: '',
+          label: panel.label,
+        };
+      };
+      const rows = [...catalog.rows.values()].filter((row) => row.page === id);
+      const panels = [...catalog.panels.values()].filter((panel) => panel.page === id);
+      const sections = [...page.sections, { id: undefined, label: () => '' }]
+        .map((section) => ({
+          label: section.label(),
+          entries: [
+            ...rows.filter((row) => row.section === section.id).map(settingEntry),
+            ...panels.filter((panel) => panel.section === section.id).map(panelEntry),
+          ],
+        }))
+        .filter((section) => section.entries.length > 0);
+      // Left unnamed, a page shows as soon as something of its own or of its settings does.
+      const held = sections.flatMap((section) => section.entries.map((entry) => entry.level));
+      const level = id in applied.pages || page.drawsItself ? cap : mostVisible(held);
+      return { id, label: page.label(), level, named: id in named.pages, sections };
+    })
+  );
+
+  for (const row of catalog.rows.values()) {
+    const [level, needed] = [shownAt.get(row.key), shownAt.get(row.needs ?? '')];
+    if (level && needed && strictest(level, needed) !== level)
+      warnings.push(`${row.key} is ${level}, but it needs ${row.needs ?? ''}, which is ${needed}`);
+  }
+
+  const rowless = [...catalog.specs.keys()]
+    .filter((key) => !catalog.rows.has(key))
+    .map((key): Entry => {
+      const panel = catalog.drawnBy(key);
+      return {
+        kind: 'setting',
+        name: key,
+        level: '',
+        why: panel ? `panel ${panel}` : '',
+        policy: decided(key),
+        builtIn: builtIn(key),
+        label: '',
+      };
+    });
+
+  return { errors, warnings, unnamed, rest: applied.default, pages, rowless };
+}
+
+/** One line for each page, section, custom panel and setting, in the order of the settings. */
+function listing({ rest, pages, rowless }: Review): string {
+  const cells = (entry: Entry) => [
+    `${entry.kind} ${entry.name}`,
+    entry.level,
+    entry.why,
+    entry.policy,
+    entry.builtIn,
+  ];
+  /** Columns line up within a page. */
+  const aligned = (entries: Entry[]) => {
+    const widths = [0, 1, 2, 3, 4].map((column) =>
+      Math.max(...entries.map((entry) => cells(entry)[column].length))
+    );
+    return (entry: Entry) =>
+      `    ${cells(entry)
+        .map((cell, column) => cell.padEnd(widths[column]))
+        .join('  ')}  ${entry.label}`.trimEnd();
+  };
+
+  const lines = [`level of what the policy does not name: ${rest}`];
+  for (const page of pages) {
+    const named = page.named ? 'named' : 'not named';
+    const line = aligned(page.sections.flatMap((section) => section.entries));
+    lines.push('', `page ${page.id}  ${page.level}  ${named}  ${page.label}`);
+    for (const section of page.sections) {
+      lines.push(`  ${section.label || 'outside the sections'}`, ...section.entries.map(line));
+    }
+  }
+  lines.push('', 'settings with no row of their own', ...rowless.map(aligned(rowless)));
+  return `${lines.join('\n')}\n`;
+}
+
+function readPolicy(path: string): unknown {
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+let catalog: Catalog;
+
+beforeAll(async () => {
+  catalog = await loadCatalog();
+}, 60_000);
+
+describe('reviewing a settings policy', () => {
+  it('accepts the settings, panels and pages of this build, on whatever platform they show', () => {
+    const { errors, warnings } = review(catalog, {
+      settingsDefaults: {
+        theme: 'dark',
+        pageZoom: 1.25,
+        launchAtLogin: true,
+        roomSort: 'name-asc',
+      },
+      settingsLocked: { errorReporting: false, codeLigatures: false },
+      settingsLevels: {
+        default: 'advanced',
+        settings: {
+          theme: 'shown',
+          launchAtLogin: 'hidden',
+          errorReporting: 'hidden',
+          sessionReplay: 'hidden',
+        },
+        panels: { font: 'advanced', 'developer-status': 'hidden' },
+        pages: { appearance: 'shown', keyboard: 'advanced', desktop: 'hidden', about: 'shown' },
+      },
+    });
+
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('accepts a policy that decides nothing', () => {
+    expect(review(catalog, {})).toMatchObject({ errors: [], warnings: [], rest: 'shown' });
+  });
+
+  it('refuses a name this build does not have', () => {
+    const { errors } = review(catalog, {
+      settingsDefaults: { noSuchSetting: true },
+      settingsLocked: { quick_css: '' },
+      settingsLevels: {
+        settings: { noSuchSetting: 'hidden' },
+        panels: { 'no-such-panel': 'advanced' },
+        pages: { 'no-such-page': 'hidden' },
+      },
+    });
+
+    expect(errors).toEqual([
+      'settingsDefaults.noSuchSetting: no such setting',
+      'settingsLocked.quick_css: no such setting',
+      'settingsLevels.settings.noSuchSetting: no such setting',
+      'settingsLevels.panels.no-such-panel: no such panel',
+      'settingsLevels.pages.no-such-page: no such page',
+    ]);
+  });
+
+  it('refuses a value a setting does not take and a level that does not exist', () => {
+    const { errors } = review(catalog, {
+      settingsDefaults: { theme: 'sepia', pageZoom: 9 },
+      settingsLocked: { urlPreviews: 'yes' },
+      settingsLevels: {
+        default: 'secret',
+        settings: { theme: 'gone' },
+        panels: { font: true },
+        pages: { about: null },
+      },
+    });
+
+    expect(errors).toEqual([
+      'settingsDefaults.theme: "sepia" is not a value of this setting',
+      'settingsDefaults.pageZoom: 9 is not a value of this setting',
+      'settingsLocked.urlPreviews: "yes" is not a value of this setting',
+      'settingsLevels.default: "secret" is not a level (shown, advanced, hidden)',
+      'settingsLevels.settings.theme: "gone" is not a level (shown, advanced, hidden)',
+      'settingsLevels.panels.font: true is not a level (shown, advanced, hidden)',
+      'settingsLevels.pages.about: null is not a level (shown, advanced, hidden)',
+    ]);
+  });
+
+  it('refuses a level where it would do nothing, and says what to name instead', () => {
+    const { errors } = review(catalog, {
+      settingsLevels: {
+        settings: { enterForNewline: 'hidden', codeLigatures: 'advanced', roomSort: 'hidden' },
+        panels: { profile: 'hidden' },
+      },
+    });
+
+    expect(errors).toEqual([
+      'settingsLevels.settings.enterForNewline: drawn by the panel composer-enter: name that panel',
+      'settingsLevels.settings.codeLigatures: no row of its own, the panel font draws it: name that panel',
+      'settingsLevels.settings.roomSort: no row in the settings pages',
+      'settingsLevels.panels.profile: drawn by its page account: name that page',
+    ]);
+  });
+
+  it('refuses a level on the switch that shows the advanced settings', () => {
+    const { errors, unnamed } = review(catalog, {
+      settingsLevels: { settings: { advancedSettings: 'shown', theme: 'advanced' } },
+    });
+
+    expect(errors).toEqual([
+      'settingsLevels.settings.advancedSettings: shows whenever a setting is advanced, no level reaches it',
+    ]);
+    expect(unnamed).not.toContain('setting advancedSettings');
+    expect(review(catalog, {}).unnamed).not.toContain('setting advancedSettings');
+  });
+
+  it('refuses a level that puts that switch out of reach by hiding its page', () => {
+    const levels = (settingsLevels: Record<string, unknown>) =>
+      review(catalog, { settingsLevels }).errors;
+
+    expect(levels({ pages: { developer: 'hidden' }, settings: { theme: 'advanced' } })).toEqual([
+      'settingsLevels.pages.developer: hidden puts the switch that shows the advanced settings out of reach',
+    ]);
+    expect(levels({ pages: { developer: 'advanced' } })).toEqual([
+      'settingsLevels.pages.developer: advanced puts the switch that shows the advanced settings out of reach',
+    ]);
+    expect(levels({ default: 'advanced', pages: { developer: 'hidden' } })).toHaveLength(1);
+    // Without anything advanced there is no switch to reach.
+    expect(levels({ pages: { developer: 'hidden' }, settings: { theme: 'hidden' } })).toEqual([]);
+    expect(levels({ pages: { developer: 'shown' }, settings: { theme: 'advanced' } })).toEqual([]);
+    // A setting and a page may share a name: each keeps its own level.
+    expect(
+      levels({
+        settings: { language: 'advanced' },
+        pages: { language: 'shown', developer: 'hidden' },
+      })
+    ).toHaveLength(1);
+  });
+
+  it('refuses anything that is not a settings policy', () => {
+    expect(review(catalog, ['settingsDefaults']).errors).toEqual([
+      'the policy is not a JSON object',
+    ]);
+    expect(
+      review(catalog, {
+        homeserverList: ['matrix.org'],
+        settingsDefaults: 'dark',
+        settingsLevels: { parts: {}, settings: ['theme'] },
+      }).errors
+    ).toEqual([
+      'homeserverList: not a key of a settings policy (settingsDefaults, settingsLocked, settingsLevels)',
+      'settingsDefaults: not an object',
+      'settingsLevels.parts: not one of default, settings, panels, pages',
+      'settingsLevels.settings: not an object',
+    ]);
+  });
+
+  it('lists what the policy does not name', () => {
+    const { unnamed } = review(catalog, {
+      settingsLevels: {
+        settings: { theme: 'shown' },
+        panels: { font: 'advanced' },
+        pages: { about: 'shown' },
+      },
+    });
+
+    expect(unnamed).toEqual(expect.arrayContaining(['setting layout', 'panel quick-css']));
+    expect(unnamed).toEqual(expect.arrayContaining(['page appearance', 'page keyboard']));
+    expect(unnamed).not.toContain('setting theme');
+    expect(unnamed).not.toContain('panel font');
+    expect(unnamed).not.toContain('page about');
+    // Nothing a level cannot reach is asked for.
+    expect(unnamed).not.toContain('setting enterForNewline');
+    expect(unnamed).not.toContain('setting codeLigatures');
+    expect(unnamed).not.toContain('panel profile');
+  });
+
+  it('warns about a level its page does not allow', () => {
+    const { errors, warnings } = review(catalog, {
+      settingsLevels: {
+        settings: { theme: 'shown', highContrast: 'hidden' },
+        panels: { font: 'shown' },
+        pages: { appearance: 'advanced', accessibility: 'shown' },
+      },
+    });
+
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([
+      'settingsLevels.settings.theme: shown, but its page appearance is advanced',
+      'settingsLevels.panels.font: shown, but its page appearance is advanced',
+    ]);
+  });
+
+  it('warns about a setting shown more than the one it needs', () => {
+    const { warnings } = review(catalog, {
+      settingsLevels: { settings: { showPronouns: 'hidden', pronounPillLimit: 'advanced' } },
+    });
+
+    expect(warnings).toEqual(
+      expect.arrayContaining([
+        'showPronounPills is shown, but it needs showPronouns, which is hidden',
+        'pronounPillLimit is advanced, but it needs showPronouns, which is hidden',
+      ])
+    );
+  });
+
+  it('lists every setting, every panel and every page of this build once', () => {
+    const lines = listing(review(catalog, {})).split('\n');
+    const named = (kind: string) =>
+      lines.flatMap((line) => line.trim().match(new RegExp(`^${kind} (\\S+)`))?.[1] ?? []);
+
+    expect(named('setting').sort()).toEqual([...catalog.specs.keys()].sort());
+    expect(named('panel').sort()).toEqual([...catalog.panels.keys()].sort());
+    expect(named('page').sort()).toEqual([...catalog.pages.keys()].sort());
+    expect(named('page')).toEqual(expect.arrayContaining(['account', 'devices', 'emotes']));
+    expect(named('page')).toEqual(expect.arrayContaining(['keyboard', 'about', 'desktop']));
+  });
+
+  it('names pages and sections as the settings do under the policy', () => {
+    const lines = (policy: unknown) => listing(review(catalog, policy)).split('\n');
+    const pronounsHidden = {
+      showPronouns: 'hidden',
+      showPronounPills: 'hidden',
+      filterPronounsByLanguage: 'hidden',
+      pronounPillLimit: 'hidden',
+      pronounPillLength: 'hidden',
+    };
+
+    expect(lines({})).toContain('page developer  shown  not named  Developer');
+    expect(lines({})).toContain('  Members & pronouns');
+    expect(lines({})).not.toContain('  Members');
+
+    const filed = lines({ settingsLevels: { settings: { ...pronounsHidden, theme: 'advanced' } } });
+    expect(filed).toContain('page developer  shown  not named  Advanced');
+    expect(filed).toContain('  Members');
+    expect(filed).not.toContain('  Members & pronouns');
+    // A review leaves nothing behind for the next one.
+    expect(lines({})).toContain('page developer  shown  not named  Developer');
+  });
+
+  it('says of each of them where it is, what it is called and what the policy decides', () => {
+    const text = listing(
+      review(catalog, {
+        settingsDefaults: { showPronouns: false },
+        settingsLocked: { codeLigatures: true },
+        settingsLevels: {
+          default: 'advanced',
+          settings: { showPronouns: 'hidden', highContrast: 'shown' },
+          panels: { font: 'hidden' },
+          pages: { accessibility: 'shown' },
+        },
+      })
+    );
+    const line = (start: string) =>
+      text
+        .split('\n')
+        .find((entry) => entry.trim().startsWith(`${start} `))
+        ?.trim()
+        .split(/ {2,}/);
+
+    expect(text.split('\n')[0]).toBe('level of what the policy does not name: advanced');
+    expect(line('page accessibility')).toEqual([
+      'page accessibility',
+      'shown',
+      'named',
+      'Accessibility',
+    ]);
+    // Left unnamed, a page shows with the most visible of what it holds, or with what it draws.
+    expect(line('page timeline')).toEqual(['page timeline', 'advanced', 'not named', 'Timeline']);
+    expect(line('page account')).toEqual(['page account', 'shown', 'not named', 'Account']);
+    expect(line('page about')).toEqual(['page about', 'shown', 'not named', 'About']);
+    expect(line('page developer')).toEqual(['page developer', 'shown', 'not named', 'Advanced']);
+    expect(line('setting advancedSettings')).toEqual([
+      'setting advancedSettings',
+      'shown',
+      'no level',
+      'built-in false',
+      'Advanced settings',
+    ]);
+    expect(line('setting developerTools')?.slice(0, 3)).toEqual([
+      'setting developerTools',
+      'advanced',
+      'not named',
+    ]);
+    expect(line('setting highContrast')).toEqual([
+      'setting highContrast',
+      'shown',
+      'named',
+      'built-in false',
+      'Increase contrast',
+    ]);
+    expect(line('setting underlineLinks')).toEqual([
+      'setting underlineLinks',
+      'advanced',
+      'not named',
+      'built-in true',
+      'Always underline links',
+    ]);
+    expect(line('setting showPronouns')).toEqual([
+      'setting showPronouns',
+      'hidden',
+      'named',
+      'default false',
+      'built-in true',
+      'Show pronouns',
+    ]);
+    expect(line('setting reducedMotion')).toEqual([
+      'setting reducedMotion',
+      'advanced',
+      'not named',
+      'built-in by platform',
+      'Reduce motion',
+    ]);
+    expect(line('panel font')).toEqual([
+      'panel font',
+      'hidden',
+      'named',
+      'Regular font, Monospaced font, Display code ligatures',
+    ]);
+    expect(line('panel profile')?.slice(0, 3)).toEqual(['panel profile', 'shown', 'page account']);
+    expect(line('setting enterForNewline')?.slice(0, 3)).toEqual([
+      'setting enterForNewline',
+      'advanced',
+      'panel composer-enter',
+    ]);
+    expect(line('setting codeLigatures')).toEqual([
+      'setting codeLigatures',
+      'panel font',
+      'locked true',
+      'built-in true',
+    ]);
+    expect(line('setting roomSort')).toEqual(['setting roomSort', 'built-in "recent"']);
+  });
+});
+
+describe('the settings policy of our builds', () => {
+  it('names only settings, panels and pages this build has, with values they take', () => {
+    expect(review(catalog, readPolicy(POLICY)).errors).toEqual([]);
+  });
+
+  it('turns name colours off, which the code leaves on', () => {
+    expect(DEFAULTS.colorNames).toBe(true);
+    expect(readPolicy(POLICY)).toMatchObject({ settingsDefaults: { colorNames: false } });
+  });
+});
+
+/** `packaging/0k/list-settings.mjs` runs this to print a review. */
+const report = process.env.SABLE_SETTINGS_REVIEW;
+
+it.runIf(report)('writes the review of a policy where it is asked to', () => {
+  const result = review(catalog, readPolicy(process.env.SABLE_SETTINGS_POLICY ?? POLICY));
+  const { errors, warnings, unnamed } = result;
+
+  writeFileSync(
+    report ?? '',
+    JSON.stringify({ listing: listing(result), errors, warnings, unnamed })
+  );
+});
+
+describe.skipIf(report)('the command that lists the settings of this build', () => {
+  const list = (...args: string[]) =>
+    spawnSync(process.execPath, [join(process.cwd(), 'packaging/0k/list-settings.mjs'), ...args], {
+      encoding: 'utf8',
+    });
+
+  it('prints what the policy of our builds does not name', { timeout: 120_000 }, () => {
+    const { status, stdout, stderr } = list('--check');
+
+    expect(stderr).not.toContain('Error');
+    expect(status).toBe(0);
+    expect(stdout.split('\n')).toEqual(
+      expect.arrayContaining(['page account', 'panel custom-themes', 'setting theme'])
+    );
+    expect(stdout.split('\n')).not.toContain('setting showPronouns');
+  });
+
+  it(
+    'lists what a policy decides, and fails when it names what this build does not have',
+    {
+      timeout: 120_000,
+    },
+    () => {
+      const scratch = mkdtempSync(join(tmpdir(), 'settings-policy-'));
+      try {
+        const policy = join(scratch, 'policy.json');
+        writeFileSync(
+          policy,
+          JSON.stringify({
+            settingsLevels: { settings: { theme: 'advanced', noSuchSetting: 'hidden' } },
+          })
+        );
+
+        const { status, stdout, stderr } = list(policy);
+
+        expect(status).toBe(1);
+        expect(stderr).toContain('settingsLevels.settings.noSuchSetting: no such setting');
+        expect(stdout).toMatch(/^page appearance {2}shown {2}not named {2}Appearance$/m);
+        expect(stdout).toMatch(
+          /^ +setting theme +advanced +named +built-in "system" +Light or dark$/m
+        );
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    }
+  );
+});

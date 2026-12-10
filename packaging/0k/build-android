@@ -4,11 +4,12 @@
 ## Usage: packaging/0k/build-android VERSION OUTDIR
 ##
 ## VERSION is the release version, e.g. 26.12.1-0k.6.  The web assets are
-## built without Sentry, packaging/0k/config.json is laid over the build's
-## config.json, and the APKs are signed with the key named in
+## built without Sentry, packaging/0k/settings-policy.json then
+## packaging/0k/config.json are laid over the build's config.json, and the
+## APKs are signed with the key named in
 ## src-tauri/gen/android/keystore.properties (keyAlias, password, storeFile).
 ## Needs what scripts/build/android.mjs needs (pnpm, Rust, an Android SDK
-## with the pinned NDK in ANDROID_HOME, a JDK) plus python3.
+## with the pinned NDK in ANDROID_HOME, a JDK).
 
 set -euo pipefail
 
@@ -22,7 +23,7 @@ src=$(cd "$here/../.." && pwd)
 [ -n "${ANDROID_HOME:-}" ] || die "ANDROID_HOME is not set."
 [ -f "$src/src-tauri/gen/android/keystore.properties" ] ||
     die "no src-tauri/gen/android/keystore.properties: the APKs would be unsigned."
-for bin in node python3 java; do
+for bin in node java; do
     type -P "$bin" >/dev/null || die "'$bin' not found in PATH."
 done
 manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
@@ -40,18 +41,9 @@ node scripts/build/build-wasm.mjs --release
 node_modules/.bin/vite build
 cp -a dist/. "$web/"
 
-python3 - "$web/config.json" "$here/config.json" <<'EOF'
-import json, sys
-
-target, overlay = sys.argv[1:]
-config = json.load(open(target))
-for key, value in json.load(open(overlay)).items():
-    if isinstance(value, dict) and isinstance(config.get(key), dict):
-        config[key].update(value)
-    else:
-        config[key] = value
-json.dump(config, open(target, "w"), indent=2)
-EOF
+## The settings policy every build of this branch carries, then the values
+## of this build.
+node "$here/apply-settings-policy.mjs" "$web/config.json" "$here/config.json"
 
 stamp="$web/config.json"
 SABLE_ANDROID_APPLICATION_ID=org.kalysto.sable SABLE_ANDROID_APP_NAME="Sable 0k" \

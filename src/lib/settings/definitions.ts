@@ -614,6 +614,8 @@ const SETTINGS = {
     { account: true }
   ),
 
+  /** Shows what the deployment files as advanced; see `settingsLevels` in `config.json`. */
+  advancedSettings: toggle(false, { device: true }),
   developerTools: toggle(false, { device: true }),
   callStatsOverlay: toggle(false),
   callDebugOverlay: toggle(true),
