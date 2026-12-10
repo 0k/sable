@@ -4085,7 +4085,7 @@ async fn mark_read_body(
             r"^/_matrix/client/v3/rooms/{room_id}/receipt/{receipt_type}/.*$"
         )))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(if event_id.is_some() { 1 } else { 2 })
+        .expect(if include_threaded_reply { 2 } else { 1 })
         .mount(server.server())
         .await;
 
@@ -4248,7 +4248,7 @@ async fn marking_read_publishes_a_receipt_and_moves_the_marker() {
     let (body, receipt, _, _, _) =
         mark_read_body(false, Some(event_id!("$read").to_owned()), false).await;
 
-    assert_eq!(receipt["thread_id"], json!("main"));
+    assert_eq!(receipt, json!({"thread_id": "main"}));
     assert!(body.get("m.read").is_none());
     assert_eq!(body["m.fully_read"], json!("$read"));
     assert!(body.get("m.read.private").is_none(), "{body}");
@@ -4259,7 +4259,7 @@ async fn a_private_reader_still_moves_the_marker_without_telling_the_room() {
     let (body, receipt, _, _, _) =
         mark_read_body(true, Some(event_id!("$read").to_owned()), false).await;
 
-    assert_eq!(receipt["thread_id"], json!("main"));
+    assert_eq!(receipt, json!({"thread_id": "main"}));
     assert!(body.get("m.read.private").is_none());
     assert_eq!(
         body["m.fully_read"],
@@ -4331,11 +4331,15 @@ async fn marking_a_room_read_uses_the_latest_threaded_event() {
     assert_eq!(body, json!({}));
     assert!(read_path.ends_with("/m.read/$threaded"));
     assert!(fully_read_path.ends_with("/m.fully_read/$threaded"));
-    assert!(
-        receipts
-            .iter()
-            .any(|(path, body)| path.ends_with("/m.read/$read") && body["thread_id"] == "main"),
-        "{receipts:?}"
+    assert_eq!(
+        receipts,
+        [
+            (read_path.clone(), json!({})),
+            (
+                read_path.replace("$threaded", "$read"),
+                json!({"thread_id": "main"})
+            )
+        ]
     );
 }
 
@@ -6073,7 +6077,7 @@ async fn thread_lists_are_notified_when_room_cache_changes() {
         .await;
     tokio::time::timeout(Duration::from_secs(2), async {
         while let Some(event) = events.recv().await {
-            if matches!(event, CoreEvent::ThreadsChanged { room_id: id } if id == room_id) {
+            if matches!(event, CoreEvent::ThreadsChanged { room_id: id, .. } if id == room_id) {
                 return;
             }
         }
@@ -6277,6 +6281,367 @@ async fn redacting_a_topic_the_server_already_stripped_leaves_the_room_without_t
         serde_json::to_value(stored).unwrap()["unsigned"]
             .get("redacted_because")
             .is_some()
+    );
+}
+
+#[tokio::test]
+async fn thread_only_unread_is_in_the_room_row_and_live_timeline() {
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .on_builder(|builder| builder.with_threading_support(session::THREADING_SUPPORT))
+        .build()
+        .await;
+    let room_id = room_id!("!inline:example.org");
+    let root = event_id!("$root");
+    let reply = event_id!("$reply");
+    let factory = EventFactory::new().room(room_id).sender(User::Bob);
+    server.mock_room_state_encryption().plain().mount().await;
+    let joined_room = server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(factory.text_msg("root").event_id(root).sender(User::Alice))
+                .add_timeline_event(
+                    factory
+                        .text_msg("reply")
+                        .event_id(reply)
+                        .in_thread(root, root),
+                ),
+        )
+        .await;
+    let item = matrix_sdk_ui::room_list_service::RoomListItem::from(joined_room.clone());
+    let mut cache = std::collections::HashMap::new();
+    super::view::enrich_rooms([&item], &mut cache).await;
+    let timeline = build_room_timeline(&joined_room, &TimelineFocusView::Live, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            room_row(&item, &cache).unread,
+            event_ids(timeline.items().await)
+        ),
+        (1, vec![root.to_string(), reply.to_string()])
+    );
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the two-device send and receive scenario together"
+)]
+async fn cross_device_thread_receipt_clears_room_badge() {
+    use matrix_sdk::{
+        ruma::{api::client::sync::sync_events::msc4186::request::Receipts, device_id},
+        sliding_sync::Version,
+    };
+
+    let server = MatrixMockServer::new().await;
+    let room_id = room_id!("!cross-device:example.org");
+    let user = user_id!("@threadtest:example.org");
+    let root = event_id!("$root");
+    let first = event_id!("$first");
+    let latest = event_id!("$latest");
+    let factory = EventFactory::new().room(room_id).sender(User::Bob);
+    let joined = || {
+        JoinedRoomBuilder::new(room_id)
+            .add_timeline_event(factory.text_msg("root").event_id(root).sender(user))
+            .add_timeline_event(
+                factory
+                    .text_msg("first")
+                    .event_id(first)
+                    .in_thread(root, root),
+            )
+            .add_timeline_event(
+                factory
+                    .text_msg("latest")
+                    .event_id(latest)
+                    .in_thread(root, first),
+            )
+    };
+    server.mock_room_state_encryption().plain().mount().await;
+    let x = server
+        .client_builder()
+        .logged_in_with_token(
+            "device-x".to_owned(),
+            user.to_owned(),
+            device_id!("X").to_owned(),
+        )
+        .on_builder(|builder| builder.with_threading_support(session::THREADING_SUPPORT))
+        .build()
+        .await;
+    let sender_room = server.sync_room(&x, joined()).await;
+    Mock::given(method("POST"))
+        .and(path(format!(
+            "/_matrix/client/v3/rooms/{room_id}/receipt/m.read/{latest}"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(2)
+        .mount(server.server())
+        .await;
+    // An external client can send both scopes at the same event.
+    for scope in [
+        ReceiptThread::Unthreaded,
+        ReceiptThread::Thread(root.to_owned()),
+    ] {
+        sender_room
+            .send_single_receipt(
+                ruma::api::client::receipt::create_receipt::v3::ReceiptType::Read,
+                scope,
+                latest.to_owned(),
+            )
+            .await
+            .unwrap();
+    }
+    let sent: Vec<serde_json::Value> = server
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| request.url.path().contains("/receipt/m.read/"))
+        .map(|request| serde_json::from_slice(&request.body).unwrap())
+        .collect();
+    assert_eq!(sent, [json!({}), json!({"thread_id": root})]);
+
+    let cases = [
+        ("Synapse collision", sent.as_slice()),
+        ("scoped only", &sent[1..]),
+        ("unthreaded only", &sent[..1]),
+    ];
+    let mut badges = Vec::new();
+    for (case, rows) in cases {
+        let y = server
+            .client_builder()
+            .logged_in_with_token(
+                "device-y".to_owned(),
+                user.to_owned(),
+                device_id!("Y").to_owned(),
+            )
+            .on_builder(|builder| builder.with_threading_support(session::THREADING_SUPPORT))
+            .build()
+            .await;
+        let joined_room = server.sync_room(&y, joined()).await;
+        let item = matrix_sdk_ui::room_list_service::RoomListItem::from(joined_room.clone());
+        let mut cache = std::collections::HashMap::new();
+        super::view::enrich_rooms([&item], &mut cache).await;
+        assert_eq!(room_row(&item, &cache).unread, 2, "{case}: unread baseline");
+
+        // Synapse's ReceiptInRoom.merge_to_content (MSC4102) drops the scoped
+        // row when both receipts share this user and event, regardless of order.
+        let mut receipt = rows
+            .iter()
+            .min_by_key(|row| row.get("thread_id").is_some())
+            .unwrap()
+            .clone();
+        let scoped_wins = receipt.get("thread_id").is_some();
+        receipt["ts"] = json!(if scoped_wins { 2 } else { 1 });
+        let content = json!({ (latest.as_str()): {"m.read": { (user.as_str()): receipt }} });
+        let _sync = server
+            .mock_sliding_sync()
+            .ok_json(json!({
+                "pos": "receipt-pos",
+                "extensions": {"receipts": {"rooms": {
+                    (room_id.as_str()): {"type": "m.receipt", "content": content}
+                }}}
+            }))
+            .expect(1)
+            .mount_as_scoped()
+            .await;
+        let mut receipts = Receipts::default();
+        receipts.enabled = Some(true);
+        let sliding = y
+            .sliding_sync("read-receipt")
+            .unwrap()
+            .version(Version::Unstable)
+            .with_receipt_extension(receipts)
+            .build()
+            .await
+            .unwrap();
+        sliding.add_room_subscriptions(&[room_id], None, false);
+        sliding.sync_once().await.unwrap();
+
+        let scoped = ReceiptThread::Thread(root.to_owned());
+        let unthreaded = joined_room
+            .load_user_receipt(ReceiptType::Read, &ReceiptThread::Unthreaded, user)
+            .await
+            .unwrap();
+        let thread_receipt = joined_room
+            .load_user_receipt(ReceiptType::Read, &scoped, user)
+            .await
+            .unwrap();
+        let info = y
+            .event_cache()
+            .unwrap()
+            .thread_info(room_id, root)
+            .await
+            .unwrap()
+            .unwrap();
+        super::view::enrich_rooms([&item], &mut cache).await;
+        let badge = room_row(&item, &cache).unread;
+        eprintln!(
+            "{case}: wire={content}; stored unthreaded={unthreaded:?}, scoped={thread_receipt:?}; ThreadInfo={:?}; row={badge}",
+            info.read_receipts,
+        );
+        assert_eq!(
+            unthreaded.as_ref().map(|(id, _)| id.as_ref()),
+            (!scoped_wins).then_some(latest)
+        );
+        assert_eq!(
+            thread_receipt.as_ref().map(|(id, _)| id.as_ref()),
+            scoped_wins.then_some(latest)
+        );
+        badges.push((case, badge));
+    }
+
+    assert_eq!(
+        badges,
+        cases.map(|(case, _)| (case, 0)),
+        "a receipt through the latest reply clears the room badge"
+    );
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keep the ordered eight-event reproduction in one fixture"
+)]
+async fn room_badge_respects_unthreaded_receipt_on_thread_reply() {
+    let server = MatrixMockServer::new().await;
+    let user = user_id!("@threadtest1:example.org");
+    let room_id = room_id!("!chantier-toiture:example.org");
+    let root = event_id!("$one");
+    let two = event_id!("$two");
+    let five = event_id!("$five");
+    let six = event_id!("$six");
+    let eight = event_id!("$eight");
+    let factory = EventFactory::new().room(room_id).sender(User::Bob);
+    let joined = JoinedRoomBuilder::new(room_id)
+        .add_state_event(factory.member(user))
+        .add_state_event(factory.member(User::Bob))
+        .add_state_event(factory.power_levels())
+        .add_timeline_event(
+            factory
+                .text_msg("Tu as pu regarder…")
+                .event_id(root)
+                .sender(user),
+        )
+        .add_timeline_event(
+            factory
+                .text_msg("reply 2")
+                .event_id(two)
+                .in_thread(root, root),
+        )
+        .add_timeline_event(factory.text_msg("main 3").event_id(event_id!("$three")))
+        .add_timeline_event(
+            factory
+                .text_msg("main 4")
+                .event_id(event_id!("$four"))
+                .sender(user),
+        )
+        .add_timeline_event(
+            factory
+                .text_msg("reply 5")
+                .event_id(five)
+                .in_thread(root, two),
+        )
+        .add_timeline_event(
+            factory
+                .text_msg("reply 6")
+                .event_id(six)
+                .in_thread(root, five)
+                .mentions(ruma::events::Mentions::with_user_ids([user.to_owned()])),
+        )
+        .add_timeline_event(
+            factory
+                .text_msg("Sinon pour jeudi 9h…")
+                .event_id(event_id!("$seven")),
+        )
+        .add_timeline_event(
+            factory
+                .text_msg("reply 8")
+                .event_id(eight)
+                .in_thread(root, six),
+        )
+        .set_unread_notifications_count(json!({"notification_count": 0, "highlight_count": 0}));
+
+    let cases = [
+        ("event 8, unthreaded only", eight, false, (0, 0, 0, 0)),
+        ("event 8, both receipts", eight, true, (0, 0, 0, 0)),
+        ("event 5, unthreaded only", five, false, (3, 3, 1, 0)),
+    ];
+    let mut counts = Vec::new();
+    for (case, target, both, _) in cases {
+        let client = server
+            .client_builder()
+            .logged_in_with_token(
+                "device-y".to_owned(),
+                user.to_owned(),
+                ruma::device_id!("Y").to_owned(),
+            )
+            .on_builder(|builder| builder.with_threading_support(session::THREADING_SUPPORT))
+            .build()
+            .await;
+        server
+            .mock_sync()
+            .ok_and_run(&client, |builder| {
+                builder.add_global_account_data(
+                    factory.push_rules(ruma::push::Ruleset::server_default(user)),
+                );
+                builder.add_joined_room(joined.clone());
+            })
+            .await;
+        let joined_room = client.get_room(room_id).unwrap();
+        let item = matrix_sdk_ui::room_list_service::RoomListItem::from(joined_room.clone());
+        let mut cache = std::collections::HashMap::new();
+        super::view::enrich_rooms([&item], &mut cache).await;
+        assert_eq!(room_row(&item, &cache).unread, 5, "{case}: unread baseline");
+
+        // The wire format has one slot per event/type/user. Send the scoped row
+        // separately so both public receipts can be present in the store.
+        let scoped = ReceiptThread::Thread(root.to_owned());
+        for scope in both
+            .then_some(scoped.clone())
+            .into_iter()
+            .chain([ReceiptThread::Unthreaded])
+        {
+            server
+                .sync_room(
+                    &client,
+                    JoinedRoomBuilder::new(room_id).add_receipt(
+                        factory
+                            .read_receipts()
+                            .add(target, user, ReceiptType::Read, scope.clone())
+                            .into_event(),
+                    ),
+                )
+                .await;
+            let stored = joined_room
+                .load_user_receipt(ReceiptType::Read, &scope, user)
+                .await
+                .unwrap();
+            assert_eq!(
+                stored.as_ref().map(|(id, _)| id.as_ref()),
+                Some(target),
+                "{case}: {scope:?}"
+            );
+        }
+        super::view::enrich_rooms([&item], &mut cache).await;
+        let row = room_row(&item, &cache);
+        counts.push((
+            case,
+            (
+                row.unread,
+                row.notifying,
+                row.highlight,
+                row.counts.room_mentions,
+            ),
+        ));
+    }
+    assert_eq!(
+        counts,
+        cases.map(|(case, _, _, expected)| (case, expected)),
+        "room row counts (unread, notifying, highlight, room mentions)"
     );
 }
 

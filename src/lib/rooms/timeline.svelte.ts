@@ -107,6 +107,7 @@ export class RoomTimeline {
   private failedPagination: 'backward' | 'forward' | null = null;
   hasSnapshot = $state(false);
   readMarkerEventId = $state<string | null>(null);
+  threadUnread = $state.raw<Partial<Record<string, number>>>({});
   forwardPagination = $state<ForwardPaginationState>('idle');
   error = $state<string | null>(null);
   mode = $state.raw<TimelineMode>({ kind: 'live' });
@@ -348,6 +349,7 @@ export class RoomTimeline {
     this.startPromise = null;
     if (!keepContent) this.clearContent();
     this.readMarkerEventId = null;
+    this.threadUnread = {};
     this.resumingLive = false;
     this.resumePromise = null;
     this.loading = false;
@@ -377,7 +379,13 @@ export class RoomTimeline {
   ): Promise<void> {
     const session = this.session;
     const pending: Extract<CoreEvent, { type: 'timeline_diff' }>[] = [];
+    let pendingThreadUnread: Partial<Record<string, number>> | undefined;
     const stopEvents = this.core.subscribeEvents((event) => {
+      if (event.type === 'threads_changed' && event.room_id === roomId && event.unread) {
+        if (session !== this.session) return;
+        if (this.subscription === null) pendingThreadUnread = event.unread;
+        else this.threadUnread = event.unread;
+      }
       if (
         event.type !== 'timeline_diff' &&
         event.type !== 'timeline_pagination' &&
@@ -437,6 +445,12 @@ export class RoomTimeline {
       if (mode.kind === 'live' && landing !== null) {
         eventId = loaded(landing) ? null : landing;
       } else if (
+        mode.kind === 'live' &&
+        session === this.session &&
+        response.corrected_read_marker
+      ) {
+        this.readMarkerEventId = response.corrected_read_marker;
+      } else if (
         unread &&
         mode.kind === 'live' &&
         session === this.session &&
@@ -492,6 +506,7 @@ export class RoomTimeline {
         .flatMap((event) => event.diffs)
     );
     this.aggregations = response.aggregations;
+    this.threadUnread = pendingThreadUnread ?? response.thread_unread ?? {};
     this.hasSnapshot = true;
     this.unsubscribeEvents = stopEvents;
   }

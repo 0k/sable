@@ -37,12 +37,18 @@ const roomsFixture = vi.hoisted(() => {
         subspaces: [],
         calendars: [],
         invites: [],
-        unread: { unread: 0, notifying: 0, highlight: 0, marked: false },
+        unread: { unread: 0, notifying: 0, highlight: 0, room_mentions: 0, marked: false },
         unread_rooms: [],
         descendants: [],
       },
     badgeUnreadFor: (room: RoomListItemView): RoomUnreadView =>
-      fixture.badges.get(room.room_id) ?? { unread: 0, notifying: 0, highlight: 0, marked: false },
+      fixture.badges.get(room.room_id) ?? {
+        unread: 0,
+        notifying: 0,
+        highlight: 0,
+        room_mentions: 0,
+        marked: false,
+      },
     quietRoomIds: new Set<string>(),
     notificationsFor: (room: RoomListItemView) => roomNotifications(room),
   };
@@ -674,8 +680,7 @@ test('a row shows the badge the core gives it and none otherwise', async () => {
 
   await mountNav();
   expect(row('Silent').querySelector('.unread-badge')).not.toBeInTheDocument();
-  expect(row('Quiet').querySelector('.unread-badge-dot')).toBeInTheDocument();
-  expect(row('Quiet').querySelector('.unread-badge-count')).not.toBeInTheDocument();
+  expect(row('Quiet').querySelector('.unread-badge-count')).toBeInTheDocument();
   expect(within(row('Pinged')).getByText('2')).toHaveClass('unread-badge-count');
 });
 
@@ -1589,10 +1594,10 @@ test('a muted room marked unread by hand keeps its dot and no count', async () =
   expect(row('Muted').querySelector('.unread-badge-count')).not.toBeInTheDocument();
 });
 
-test('a room set to all messages badges its unread messages in green', async () => {
+test('ordinary unread messages have neutral badges even if they notified', async () => {
   setPreference('showUnreadCounts', true);
   onTestFinished(() => {
-    setPreference('showUnreadCounts', false);
+    setPreference('showUnreadCounts', true);
   });
   roomsFixture.rooms = [
     makeRoom({ room_id: '!loud:example.org', name: 'Loud', unread: 6, notifying: 6 }),
@@ -1606,7 +1611,7 @@ test('a room set to all messages badges its unread messages in green', async () 
   await mountNav();
   expect(within(row('Loud')).getByText('6')).toHaveClass(
     'unread-badge-count',
-    'unread-badge-highlight'
+    'unread-badge-neutral'
   );
   expect(within(row('Quiet')).getByText('6')).toHaveClass('unread-badge-count');
   expect(row('Quiet').querySelector('.unread-badge-highlight')).not.toBeInTheDocument();

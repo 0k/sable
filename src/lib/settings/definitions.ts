@@ -355,7 +355,7 @@ const SETTINGS = {
   showHome: toggle(false, { account: true }),
   restoreLastRoom: toggle(true, { account: true }),
   showSearch: toggle(false, { account: true }),
-  showUnreadCounts: toggle(false, { account: true }),
+  showUnreadCounts: toggle(true, { account: true }),
   badgeCountDMsOnly: toggle(true, { account: true }),
   showEasterEggs: toggle(true, { account: true }),
   showPingCounts: toggle(true, { account: true }),
@@ -523,7 +523,7 @@ const SETTINGS = {
   badgeDefaultDirect: choice<BadgeNotificationMode>(['all', 'mentions', 'quiet'], 'all', {
     account: true,
   }),
-  badgeDefaultGroup: choice<BadgeNotificationMode>(['all', 'mentions', 'quiet'], 'mentions', {
+  badgeDefaultGroup: choice<BadgeNotificationMode>(['all', 'mentions', 'quiet'], 'all', {
     account: true,
   }),
   notificationSounds: toggle(true, { device: true }),

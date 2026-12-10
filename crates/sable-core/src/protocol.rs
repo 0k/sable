@@ -315,6 +315,8 @@ pub enum CoreEvent {
     ThreadsChanged {
         #[cfg_attr(feature = "typegen", specta(type = String))]
         room_id: OwnedRoomId,
+        /// Unread replies per thread root, as the room row counts them.
+        unread: std::collections::BTreeMap<String, u32>,
     },
     ThreadReply {
         #[cfg_attr(feature = "typegen", specta(type = String))]
@@ -1066,8 +1068,20 @@ pub struct RoomUnreadView {
     /// What the push rules notified on, which is what the inbox counts.
     pub notifying: u32,
     pub highlight: u32,
+    /// Room-wide highlights that did not also name the current user.
+    #[cfg_attr(feature = "typegen", specta(optional, type = Option<u32>))]
+    #[serde(skip_serializing_if = "is_zero_count")]
+    pub room_mentions: u32,
     /// Set by hand, so it survives a mute.
     pub marked: bool,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "Serde passes a reference to the field"
+)]
+const fn is_zero_count(count: &u32) -> bool {
+    *count == 0
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
