@@ -20,7 +20,7 @@
   import SettingsNav from '#lib/ui/primitives/SettingsNav.svelte';
   import SearchField from '#lib/ui/primitives/SearchField.svelte';
   import SettingsShell, { type SettingsShellNav } from './SettingsShell.svelte';
-  import { findStandaloneSection, settingsNavGroups } from './sections.js';
+  import { findStandaloneSection, settingsNavGroups, settingsPageShown } from './sections.js';
   import { defaultSettingsSection } from './settings-navigation';
   import { searchSettings } from './settings-search.js';
 
@@ -35,16 +35,22 @@
   let { section, onSelect, onBack, onClose, content }: Props = $props();
   const core = useCoreClient();
   const signOut = new SignOutGuard(core);
-  const groups = settingsNavGroups.map((group) => ({
-    id: group.id,
-    label: group.label,
-    entries: group.sections.flatMap((id) => {
-      const entry = findStandaloneSection(id) ?? findCategory(id);
-      if (!entry) return [];
-      return [{ id, label: 'label' in entry ? entry.label : entry.name, icon: entry.icon }];
-    }),
-  }));
-  const sections = groups.flatMap((group) => group.entries);
+  const context = $derived(settingsContext(core));
+  // The deployment's levels and the advanced settings switch change which pages there are.
+  const groups = $derived(
+    settingsNavGroups
+      .map((group) => ({
+        id: group.id,
+        label: group.label,
+        entries: group.sections.flatMap((id) => {
+          const entry = findStandaloneSection(id) ?? findCategory(id);
+          if (!entry || !settingsPageShown(id, context)) return [];
+          return [{ id, label: 'label' in entry ? entry.label : entry.name, icon: entry.icon }];
+        }),
+      }))
+      .filter((group) => group.entries.length > 0)
+  );
+  const sections = $derived(groups.flatMap((group) => group.entries));
 
   let query = $state('');
   let trimmedQuery = $derived(query.trim());

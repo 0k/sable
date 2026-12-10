@@ -2,11 +2,14 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 
-import { SETTINGS_ACCOUNT_SECTION } from '#lib/settings/registry.js';
+import { showsPage } from '#lib/settings/levels.svelte.js';
+import { SETTINGS_ACCOUNT_SECTION, settingsCategories } from '#lib/settings/registry.js';
 import { isPlainClick } from '#lib/ui/plain-click.js';
 
+/** The account page, or another page when the deployment's `settingsLevels` hide it. */
 export function defaultSettingsSection(): string {
-  return SETTINGS_ACCOUNT_SECTION;
+  const pages = [SETTINGS_ACCOUNT_SECTION, ...settingsCategories.map((category) => category.id)];
+  return pages.find((id) => showsPage(id)) ?? SETTINGS_ACCOUNT_SECTION;
 }
 
 /** Keeps the overlay depth, so an overlay open on the page behind keeps its history entry. */
