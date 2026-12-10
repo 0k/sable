@@ -28,14 +28,16 @@ export function senderDisplayColors(
   room: SenderCosmetics | null = null,
   roleColor: string | null = null
 ): SenderDisplayColors {
+  if (!preferences.colorNames) {
+    const nameColor = 'var(--surface-on-container)';
+    return { nameColor, nameColorLight: null, nameColorDark: null, tinted: false };
+  }
   const override = profileOverrides.colors(userId);
   if (override === null) {
-    const nameColor =
-      isOwn || !preferences.colorNames ? 'var(--surface-on-container)' : senderColor(userId);
+    const nameColor = isOwn ? 'var(--surface-on-container)' : senderColor(userId);
     return { nameColor, nameColorLight: null, nameColorDark: null, tinted: false };
   }
   const personaTint = personaWithColor(persona);
-  const shownRoleColor = preferences.colorNames ? roleColor : null;
   const colored = isOwn || preferences.renderProfileColors ? profile : null;
   const nameColorLight =
     override?.light ??
@@ -44,7 +46,7 @@ export function senderDisplayColors(
     room?.colorOnLight ??
     colored?.name_color_light ??
     colored?.name_color_dark ??
-    roleColorOnLight(shownRoleColor);
+    roleColorOnLight(roleColor);
   const nameColorDark =
     override?.dark ??
     override?.light ??
@@ -52,10 +54,9 @@ export function senderDisplayColors(
     room?.colorOnDark ??
     colored?.name_color_dark ??
     colored?.name_color_light ??
-    roleColorOnDark(shownRoleColor);
+    roleColorOnDark(roleColor);
   const tinted = nameColorLight !== null || nameColorDark !== null;
-  const nameColor =
-    isOwn || !preferences.colorNames ? 'var(--surface-on-container)' : senderColor(userId);
+  const nameColor = isOwn ? 'var(--surface-on-container)' : senderColor(userId);
 
   return {
     nameColor,
@@ -129,6 +130,7 @@ export function memberIdentity(members: readonly MemberView[], userId: string): 
 export function personaWithColor(
   profile: PerMessageProfileView | null
 ): PerMessageProfileView | null {
+  if (!preferences.colorNames) return null;
   return profile && (profile.color_on_light ?? profile.color_on_dark) !== null ? profile : null;
 }
 
