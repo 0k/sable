@@ -1,5 +1,5 @@
-import { expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, expect, test, vi } from 'vitest';
+import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 vi.mock('#lib/core/context.js');
@@ -54,15 +54,70 @@ test('inline code is grey text on a faint grey background', async () => {
   expect(rgba(getComputedStyle(code).backgroundColor)).toEqual([...text, 0.07]);
 });
 
-test('linked inline code keeps the link colour and is underlined only on hover', async () => {
-  const screen = await render(FormattedBody, {
-    html: '<p><a href="https://example.org"><code>synapse</code></a></p>',
-  });
-  const link = screen.getByRole('link', { name: 'synapse' });
+/** A link around inline code, then an ordinary link. */
+const LINKS =
+  '<a href="https://example.org/synapse"><code>synapse</code></a> and ' +
+  '<a href="https://example.org/docs">the docs</a>';
+
+/** The root attributes that "Always underline links" and "Increase contrast" set. */
+const settings = document.documentElement.dataset;
+
+afterEach(() => {
+  delete settings.underlineLinks;
+  delete settings.highContrast;
+});
+
+function decoration(link: Locator): string {
+  return getComputedStyle(link.element()).textDecorationLine;
+}
+
+test('linked inline code keeps the link colour', async () => {
+  const screen = await render(FormattedBody, { html: LINKS });
+  const link = screen.getByRole('link', { name: 'synapse' }).element();
   const code = screen.getByText('synapse').element();
 
-  expect(getComputedStyle(link.element()).textDecorationLine).toBe('none');
-  expect(getComputedStyle(code).color).toBe(getComputedStyle(link.element()).color);
-  await userEvent.hover(link);
-  await expect.poll(() => getComputedStyle(link.element()).textDecorationLine).toBe('underline');
+  expect(getComputedStyle(code).color).toBe(getComputedStyle(link).color);
+});
+
+test.each([
+  { underlineLinks: 'on', highContrast: 'off', line: 'underline' },
+  { underlineLinks: 'off', highContrast: 'off', line: 'none' },
+  { underlineLinks: 'off', highContrast: 'on', line: 'underline' },
+])(
+  'links and linked inline code get text-decoration $line with underline links $underlineLinks, high contrast $highContrast',
+  async ({ underlineLinks, highContrast, line }) => {
+    settings.underlineLinks = underlineLinks;
+    settings.highContrast = highContrast;
+    const screen = await render(FormattedBody, { html: LINKS });
+
+    expect(decoration(screen.getByRole('link', { name: 'synapse' }))).toBe(line);
+    expect(decoration(screen.getByRole('link', { name: 'the docs' }))).toBe(line);
+  }
+);
+
+test('the underline of a link is drawn under the inline code it wraps', async () => {
+  const screen = await render(FormattedBody, { html: LINKS });
+  const code = screen.getByText('synapse');
+
+  settings.underlineLinks = 'off';
+  const bare = await code.screenshot({ save: false });
+  settings.underlineLinks = 'on';
+  const underlined = await code.screenshot({ save: false });
+
+  expect(underlined).not.toBe(bare);
+});
+
+test('with underline links off, links and linked inline code are underlined under the pointer', async () => {
+  settings.underlineLinks = 'off';
+  const screen = await render(FormattedBody, { html: LINKS });
+  const codeLink = screen.getByRole('link', { name: 'synapse' });
+  const plainLink = screen.getByRole('link', { name: 'the docs' });
+  const decorations = () => [decoration(codeLink), decoration(plainLink)];
+
+  await userEvent.hover(codeLink);
+  await expect.poll(decorations).toEqual(['underline', 'none']);
+  await userEvent.hover(plainLink);
+  await expect.poll(decorations).toEqual(['none', 'underline']);
+  await userEvent.unhover(plainLink);
+  await expect.poll(decorations).toEqual(['none', 'none']);
 });
