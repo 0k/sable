@@ -110,6 +110,19 @@ function settingsMarkdown({ specs, placement }: Settings): string {
     '',
     '[`/.well-known/sable`](https://docs.sable.moe/installation/homeserver-configuration/)',
     'accepts the same settings except those marked deployment only.',
+    '',
+    '`settingsLevels` in `config.json` says where settings show: with the others (`shown`),',
+    'only once "Advanced settings" is turned on (`advanced`), or nowhere (`hidden`). It gives',
+    'a level to these names in `settings`, to custom panels by their identifier in `panels`,',
+    'and to every setting and panel left unnamed in `default`. The settings a panel draws',
+    'take its level. `pages` gives a level to a whole settings page, by the last part of its',
+    'address, which caps the level of what the page holds; a page left unnamed shows whenever',
+    'it has something to show. A level changes nothing else: a hidden setting keeps its',
+    'value, its default and its lock.',
+    '',
+    'Where something is `advanced`, the `developer` page is titled "Advanced" and starts with',
+    'the "Advanced settings" switch (`advancedSettings`). No level reaches that switch, and a',
+    'level that hides its page would put the advanced settings out of reach.',
   ];
   const accountKeys = new Set<string>(ACCOUNT_PREFERENCES);
   for (const [category, entries] of groups) {
@@ -185,6 +198,32 @@ function policySections(settings: Schema, accountOnly: boolean): Record<string, 
   };
 }
 
+const level = { enum: ['shown', 'advanced', 'hidden'] };
+const levelsByName = (description: string): Schema => ({
+  type: 'object',
+  description,
+  additionalProperties: level,
+});
+// A deployment's choice of what its settings pages show, so not for a homeserver to make.
+const settingsLevels: Schema = {
+  description:
+    'Where settings show: with the others (`shown`), only once "Advanced settings" is turned on (`advanced`), or nowhere (`hidden`). A level changes nothing else: a hidden setting keeps its value, its default and its lock. Deployment only.',
+  ...strict({
+    default: {
+      ...level,
+      default: 'shown',
+      description: 'Level of every setting and custom panel left unnamed.',
+    },
+    settings: levelsByName('Level of a setting, by its name in `settingsDefaults`.'),
+    panels: levelsByName(
+      'Level of a custom panel of the settings pages, by its identifier. The settings a panel draws take its level.'
+    ),
+    pages: levelsByName(
+      'Level of a settings page, by the last part of its address. It caps the level of what the page holds. A page left unnamed shows whenever it has something to show.'
+    ),
+  }),
+};
+
 function settingsObject({ specs, placement }: Settings, keys?: readonly string[]): Schema {
   return strict(
     Object.fromEntries(
@@ -250,6 +289,7 @@ function configSchema(settings: Settings): Schema {
       }),
       disableAccountSwitcher: { type: 'boolean', default: false },
       ...policySections(settingsObject(settings), false),
+      settingsLevels,
     }),
   };
 }

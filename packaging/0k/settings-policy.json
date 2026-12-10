@@ -1,0 +1,38 @@
+{
+  "settingsDefaults": {
+    "threadPresentation": "panel",
+    "showPronouns": false,
+    "underlineLinks": false,
+    "colorNames": false,
+    "pauseAnimationsWhenInactive": true
+  },
+  "settingsLocked": {},
+  "settingsLevels": {
+    "default": "shown",
+    "settings": {
+      "profileChangePropagation": "advanced",
+      "showEncryptionStatusIcon": "advanced",
+      "underlineLinks": "advanced",
+      "alwaysShowAltText": "advanced",
+      "nameColorCorrection": "advanced",
+      "colorNames": "advanced",
+      "renderRoomColors": "advanced",
+      "renderProfileColors": "advanced",
+      "reducedMotion": "shown",
+      "autoplayGifs": "advanced",
+      "autoplayStickers": "advanced",
+      "pauseAnimationsWhenInactive": "advanced",
+      "showPronouns": "hidden",
+      "showPronounPills": "hidden",
+      "filterPronounsByLanguage": "hidden",
+      "pronounPillLimit": "hidden",
+      "pronounPillLength": "hidden"
+    },
+    "panels": {
+      "quick-css": "advanced",
+      "chat-background": "advanced",
+      "font": "advanced"
+    },
+    "pages": {}
+  }
+}

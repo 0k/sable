@@ -1,3 +1,4 @@
+import { showsSetting } from '../levels.svelte.js';
 import { accountDisablesReadReceipts } from '../preferences.svelte.js';
 import ArrowsOutLineVerticalIcon from 'phosphor-svelte/lib/ArrowsOutLineVerticalIcon';
 import ArrowLineDownIcon from 'phosphor-svelte/lib/ArrowLineDownIcon';
@@ -65,7 +66,19 @@ export const timelineCategory: SettingsCategory = {
     { id: 'messages', name: 'settings.groups.messages' },
     { id: 'room-events', name: 'settings.groups.roomEvents' },
     { id: 'receipts-typing', name: 'settings.groups.receiptsTyping' },
-    { id: 'members-pronouns', name: 'settings.groups.membersPronouns' },
+    {
+      id: 'members-pronouns',
+      // "Pronouns" stands for the switch and what it gates, and the deployment's
+      // `settingsLevels` may leave none of them to show.
+      get name() {
+        const pronouns = timelineCategory.items.filter(
+          (item) => item.key === 'showPronouns' || item.gatedBy === 'showPronouns'
+        );
+        return pronouns.some((item) => showsSetting(item.key))
+          ? 'settings.groups.membersPronouns'
+          : 'settings.groups.members';
+      },
+    },
   ],
   items: [
     {

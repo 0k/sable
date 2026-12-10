@@ -11,6 +11,7 @@ import {
   storeAccountConfig,
 } from '#lib/config/account-discovery.js';
 import { setAppName } from '#lib/i18n.js';
+import { applySettingsLevels } from '#lib/settings/levels.svelte.js';
 import {
   applyDeploymentDefaults,
   applyDeploymentLocks,
@@ -32,6 +33,7 @@ export async function loadDeployment(): Promise<void> {
   configuration.base = await runtimeConfig();
   applyDeploymentDefaults(configuration.base.settingsDefaults);
   applyDeploymentLocks(configuration.base.settingsLocked);
+  applySettingsLevels(configuration.base.settingsLevels);
   applyAccount(null);
 }
 

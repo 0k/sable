@@ -10,6 +10,19 @@ values are ignored, and numbers outside their range are clamped.
 [`/.well-known/sable`](https://docs.sable.moe/installation/homeserver-configuration/)
 accepts the same settings except those marked deployment only.
 
+`settingsLevels` in `config.json` says where settings show: with the others (`shown`),
+only once "Advanced settings" is turned on (`advanced`), or nowhere (`hidden`). It gives
+a level to these names in `settings`, to custom panels by their identifier in `panels`,
+and to every setting and panel left unnamed in `default`. The settings a panel draws
+take its level. `pages` gives a level to a whole settings page, by the last part of its
+address, which caps the level of what the page holds; a page left unnamed shows whenever
+it has something to show. A level changes nothing else: a hidden setting keeps its
+value, its default and its lock.
+
+Where something is `advanced`, the `developer` page is titled "Advanced" and starts with
+the "Advanced settings" switch (`advancedSettings`). No level reaches that switch, and a
+level that hides its page would put the advanced settings out of reach.
+
 ## Language & region
 
 - `language` (Language): One of `system`, `ar`, `bg`, `ca`, `cs`, `de`, `en`, `es`, `fi`, `fr`, `hu`, `it`, `mi`, `nl`, `pl`, `pt`, `pt-BR`, `ro`, `ru`, `th`, `tok`, `tr`, `uk`, `zh-Hans`. Default `system`.
@@ -129,6 +142,7 @@ accepts the same settings except those marked deployment only.
 
 - `coreLogLevel` (Core console log level): One of `default`, `debug`. Default `default`. Deployment only.
 - `showAlertZoo` (Show alert zoo): `true` or `false`. Default `false`. Deployment only.
+- `advancedSettings` (Advanced settings): `true` or `false`. Default `false`. Deployment only.
 - `developerTools` (Enable developer tools): `true` or `false`. Default `false`. Deployment only.
 - `callStatsOverlay` (Show screen share statistics in calls): `true` or `false`. Default `false`. Deployment only.
 - `callDebugOverlay` (Show call debug information in calls): `true` or `false`. Default `true`. Deployment only.

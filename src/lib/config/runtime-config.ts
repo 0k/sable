@@ -19,6 +19,8 @@ export type EmbedsConfig = v.InferOutput<typeof EmbedsSchema>;
 export type BrandingConfig = v.InferOutput<typeof BrandingSchema>;
 export type LinksConfig = v.InferOutput<typeof LinksSchema>;
 export type AuthPolicyConfig = v.InferOutput<typeof AuthSchema>;
+export type SettingsLevel = v.InferOutput<typeof SettingsLevelSchema>;
+export type SettingsLevels = v.InferOutput<typeof SettingsLevelsSchema>;
 export type RuntimeConfig = v.InferOutput<typeof RuntimeSchema>;
 
 export const BUILT_IN_HOMESERVERS: HomeserversConfig = {
@@ -122,6 +124,31 @@ const StunUrl = v.pipe(NonBlankText, v.regex(/^stuns?:/));
 const SearchSharingSchema = v.object({
   stunServers: v.fallback(v.array(StunUrl), ['stun:stun.sable.moe:3478']),
 });
+
+/** Where a setting shows: with the others, only once "Advanced settings" is on, or nowhere. */
+const SettingsLevelSchema = v.picklist(['shown', 'advanced', 'hidden']);
+const LevelsByName = v.fallback(
+  v.pipe(
+    RecordValue,
+    v.transform((levels): Partial<Record<string, SettingsLevel>> =>
+      Object.fromEntries(
+        Object.entries(levels).flatMap(([name, raw]) => {
+          const level = v.safeParse(SettingsLevelSchema, raw);
+          return level.success ? [[name, level.output]] : [];
+        })
+      )
+    )
+  ),
+  {}
+);
+/** `default` is the level of the settings and custom panels left unnamed. A page caps what
+    it holds, and a custom panel the settings it draws. */
+const SettingsLevelsSchema = v.object({
+  default: v.fallback(SettingsLevelSchema, 'shown'),
+  settings: LevelsByName,
+  panels: LevelsByName,
+  pages: LevelsByName,
+});
 export const RuntimeSchema = v.pipe(
   v.object({
     pushNotificationDetails: v.fallback(v.nullable(PushSchema), null),
@@ -142,6 +169,7 @@ export const RuntimeSchema = v.pipe(
     hideCommunityLinks: v.fallback(v.boolean(), false),
     auth: v.fallback(AuthSchema, v.parse(AuthSchema, {})),
     settingsLocked: v.fallback(RecordValue, {}),
+    settingsLevels: v.fallback(SettingsLevelsSchema, v.parse(SettingsLevelsSchema, {})),
   }),
   v.transform((source) => {
     const list = source.homeserverList;
@@ -165,6 +193,7 @@ export const RuntimeSchema = v.pipe(
       hideCommunityLinks: source.hideCommunityLinks,
       auth: source.auth,
       settingsLocked: source.settingsLocked,
+      settingsLevels: source.settingsLevels,
     };
   })
 );
