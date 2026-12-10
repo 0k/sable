@@ -5,14 +5,20 @@ import EyeIcon from 'phosphor-svelte/lib/EyeIcon';
 import MonitorIcon from 'phosphor-svelte/lib/MonitorIcon';
 import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import PhoneIcon from 'phosphor-svelte/lib/PhoneIcon';
+import SlidersHorizontalIcon from 'phosphor-svelte/lib/SlidersHorizontalIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
 import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
+import { offersAdvancedSettings } from '../levels.svelte';
 import type { SettingsCategory } from '../registry';
 import TranslateIcon from 'phosphor-svelte/lib/TranslateIcon';
 
 export const developerCategory: SettingsCategory = {
   id: 'developer',
-  name: 'settings.developerTitle',
+  // Where the deployment files settings as advanced, their switch is the first row of
+  // this page, which is then named after it.
+  get name() {
+    return offersAdvancedSettings() ? 'settings.advancedTitle' : 'settings.developerTitle';
+  },
   icon: CodeIcon,
   tabs: [
     { id: 'overview', name: 'settings.developerTabOverview' },
@@ -21,6 +27,7 @@ export const developerCategory: SettingsCategory = {
     { id: 'logs', name: 'settings.developerTabLogs' },
   ],
   sections: [
+    { id: 'advanced-options', name: 'settings.groups.settingsPages' },
     { id: 'developer-status', name: 'settings.developerStatusTitle' },
     { id: 'developer-options', name: 'common.developerTools' },
     { id: 'developer-account-data', name: 'settings.developerAccountDataTitle', tab: 'data' },
@@ -35,6 +42,15 @@ export const developerCategory: SettingsCategory = {
     { id: 'developer-sentry', name: 'settings.developerSentryTitle', tab: 'logs' },
   ],
   items: [
+    {
+      key: 'advancedSettings',
+      section: 'advanced-options',
+      icon: SlidersHorizontalIcon,
+      name: 'settings.advancedSettings',
+      description: 'settings.advancedSettingsHint',
+      type: 'boolean',
+      supported: offersAdvancedSettings,
+    },
     {
       key: 'developerTools',
       section: 'developer-options',

@@ -1,7 +1,8 @@
 {
   "upcoming": {
     "added": [
-      "colorNames"
+      "colorNames",
+      "advancedSettings"
     ],
     "changed": []
   },
