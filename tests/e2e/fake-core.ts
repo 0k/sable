@@ -167,6 +167,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         unread: Math.max(raw.unread, raw.highlight),
         notifying: Math.max(raw.notifying, raw.highlight),
         highlight: raw.highlight,
+        room_mentions: 0,
         marked: raw.marked_unread,
       },
     });
@@ -709,9 +710,10 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             unread: total.unread + entry.counts.unread,
             notifying: total.notifying + entry.counts.notifying,
             highlight: total.highlight + entry.counts.highlight,
+            room_mentions: total.room_mentions + (entry.counts.room_mentions ?? 0),
             marked: total.marked || entry.counts.marked,
           }),
-          { unread: 0, notifying: 0, highlight: 0, marked: false }
+          { unread: 0, notifying: 0, highlight: 0, room_mentions: 0, marked: false }
         ),
         unread_rooms: members
           .filter((entry) => entry.counts.unread > 0 || entry.counts.highlight > 0)

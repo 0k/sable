@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -116,6 +116,58 @@ test.each([false, true])('thread quotes jump to messages (loaded=%s)', async (lo
     expect(start).not.toHaveBeenCalled();
     expect(startThread).toHaveBeenCalledOnce();
   }
+});
+
+test('opening an unread thread places the divider after the previously read reply', async () => {
+  vi.spyOn(RoomTimeline.prototype, 'startThread').mockImplementation(function (this: RoomTimeline) {
+    this.mode = { kind: 'thread', rootEventId: '$root' };
+    this.items = [image('$read', 'read.png'), image('$unread', 'unread.png')];
+    this.hasSnapshot = true;
+    return Promise.resolve();
+  });
+  vi.spyOn(RoomTimeline.prototype, 'stop').mockResolvedValue();
+  const panel = {
+    roomId: '!room:example.org',
+    rootEventId: '$root',
+    openingRead: { hasUnread: true, eventId: '$read', unread: 0 },
+    onClose: () => {},
+  };
+  render(ThreadViewHarness, { panel });
+
+  const before = await screen.findByRole('button', { name: 'Open read.png' });
+  const after = await screen.findByRole('button', { name: 'Open unread.png' });
+  const marker = await within(screen.getByRole('feed')).findByText('1 new message');
+  expect(before.compareDocumentPosition(marker)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(marker.compareDocumentPosition(after)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+test('the divider of a thread with no known receipt goes before its counted unread replies', async () => {
+  vi.spyOn(RoomTimeline.prototype, 'startThread').mockImplementation(function (this: RoomTimeline) {
+    this.mode = { kind: 'thread', rootEventId: '$root' };
+    this.items = [
+      image('$old', 'old.png'),
+      { ...image('$mine', 'mine.png'), is_own: true, sender: '@me:example.org' },
+      image('$new1', 'new1.png'),
+      image('$new2', 'new2.png'),
+    ];
+    this.hasSnapshot = true;
+    return Promise.resolve();
+  });
+  vi.spyOn(RoomTimeline.prototype, 'stop').mockResolvedValue();
+  const panel = {
+    roomId: '!room:example.org',
+    rootEventId: '$root',
+    // The thread's count says two replies are unread; no receipt is known.
+    openingRead: { hasUnread: true, eventId: null, unread: 2 },
+    onClose: () => {},
+  };
+  render(ThreadViewHarness, { panel });
+
+  const mine = await screen.findByRole('button', { name: 'Open mine.png' });
+  const first = await screen.findByRole('button', { name: 'Open new1.png' });
+  const marker = await within(screen.getByRole('feed')).findByText('2 new messages');
+  expect(mine.compareDocumentPosition(marker)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(marker.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 test('an image in a thread opens the viewer on that image', async () => {

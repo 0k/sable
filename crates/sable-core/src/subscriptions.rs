@@ -13,6 +13,7 @@ use futures_util::{Stream, StreamExt, pin_mut};
 use matrix_sdk::event_cache::{PaginationStatus, RoomEventCacheUpdate};
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::events::StateEventType;
+use matrix_sdk::ruma::events::receipt::SyncReceiptEvent;
 use matrix_sdk::ruma::push::Ruleset;
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedRoomId, OwnedUserId, RoomId, UserId};
 use matrix_sdk::send_queue::RoomSendQueueUpdate;
@@ -97,6 +98,8 @@ struct RoomListWorker {
     /// Refreshed from each diff before constructing synchronous summaries.
     room_cache: HashMap<OwnedRoomId, view::RoomInfo>,
     voice_updates: StreamMap<OwnedRoomId, BroadcastStream<StickyEventsUpdate>>,
+    thread_updates: HashMap<(OwnedRoomId, OwnedEventId), Task>,
+    thread_changes: mpsc::UnboundedSender<OwnedRoomId>,
     rows: RoomListRows,
     sections: RoomSections,
     options: watch::Receiver<RoomListOptionsView>,
@@ -115,7 +118,76 @@ enum RowStateChange {
     Bridge(OwnedRoomId),
 }
 
+/// Sends `change` once, then after each change of what the SDK holds for the
+/// thread: its unread state can move without an update of the room.
+async fn watch_thread_info<T: Clone + Send + 'static>(
+    cache: &matrix_sdk::event_cache::EventCache,
+    room_id: &RoomId,
+    root: &OwnedEventId,
+    changes: mpsc::UnboundedSender<T>,
+    change: T,
+) -> Option<Task> {
+    let (thread, handles) = cache.thread(room_id, root).await.ok()?;
+    let mut updates = thread.subscribe_to_thread_info().await.ok()?;
+    Some(
+        spawn(async move {
+            let _handles = handles;
+            if changes.send(change.clone()).is_err() {
+                return;
+            }
+            while updates.next().await.is_some() {
+                if changes.send(change.clone()).is_err() {
+                    break;
+                }
+            }
+        })
+        .abort_on_drop(),
+    )
+}
+
 impl RoomListWorker {
+    async fn watch_threads_for(&mut self, room_id: &RoomId) {
+        let Some(info) = self.room_cache.get(room_id) else {
+            return;
+        };
+        let Some(cache) = self.client.event_cache() else {
+            return;
+        };
+        for root in &info.thread_roots {
+            let key = (room_id.to_owned(), root.clone());
+            if self.thread_updates.contains_key(&key) {
+                continue;
+            }
+            let changes = self.thread_changes.clone();
+            if let Some(task) =
+                watch_thread_info(cache, room_id, root, changes, room_id.to_owned()).await
+            {
+                self.thread_updates.insert(key, task);
+            }
+        }
+    }
+
+    async fn refresh_room_unread(
+        &mut self,
+        room_id: &RoomId,
+    ) -> Vec<crate::protocol::VectorDiff<RoomListItemView>> {
+        if !self.room_cache.contains_key(room_id) {
+            return Vec::new();
+        }
+        let Some(room) = self.client.get_room(room_id) else {
+            return Vec::new();
+        };
+        let item = RoomListItem::from(room);
+        view::enrich_rooms([&item], &mut self.room_cache).await;
+        self.watch_threads_for(room_id).await;
+        self.rows.refresh(
+            &[item],
+            &self.room_cache,
+            &self.rules,
+            &self.nicknames.borrow(),
+        )
+    }
+
     fn watch_row_state(
         &self,
     ) -> (
@@ -209,17 +281,39 @@ impl RoomListWorker {
         )
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "keep the room-list wakeups in one select loop"
+    )]
     async fn run(
         mut self,
         mut stream: impl Stream<Item = Vec<VectorDiff<RoomListItem>>> + Unpin,
         mut stores_open: watch::Receiver<bool>,
         mut rule_changes: broadcast::Receiver<()>,
         mut parent_results: mpsc::UnboundedReceiver<ParentResult>,
+        mut thread_changes: mpsc::UnboundedReceiver<OwnedRoomId>,
     ) {
         let mut batch = DiffBatch::new(ROOM_LIST_BATCH_INTERVAL);
         self.dm_spaces = self.load_dm_spaces().await;
         let (_handler, mut state_changes) = self.watch_row_state();
         let (_account_data_handler, mut row_account_data) = self.watch_row_account_data();
+        // Receipt-only syncs need not emit a generic room-cache update.
+        let sender = self.thread_changes.clone();
+        let handler = self.client.add_event_handler(
+            move |event: SyncReceiptEvent, room: matrix_sdk::Room| {
+                let sender = sender.clone();
+                async move {
+                    if crate::thread_receipts::own_read_receipt(&event, &room, false) {
+                        let _ = sender.send(room.room_id().to_owned());
+                    }
+                }
+            },
+        );
+        let _receipt_handler = self.client.event_handler_drop_guard(handler);
+        let mut cache_updates = self
+            .client
+            .event_cache()
+            .map(matrix_sdk::event_cache::EventCache::subscribe_to_room_generic_updates);
         loop {
             let held = batch.wait(Instant::now());
             let diffs = tokio::select! {
@@ -278,6 +372,26 @@ impl RoomListWorker {
                 diffs = stream.next() => {
                     let Some(diffs) = diffs else { break };
                     self.on_entries(diffs).await
+                }
+                Some(room_id) = thread_changes.recv(), if *stores_open.borrow() => {
+                    self.refresh_room_unread(&room_id).await
+                }
+                update = async {
+                    match cache_updates.as_mut() {
+                        Some(updates) => updates.recv().await,
+                        None => future::pending().await,
+                    }
+                }, if *stores_open.borrow() => {
+                    match update {
+                        Ok(update) => self.refresh_room_unread(&update.room_id).await,
+                        Err(RecvError::Lagged(_)) => {
+                            let ids: Vec<_> = self.room_cache.keys().cloned().collect();
+                            let mut diffs = Vec::new();
+                            for id in ids { diffs.extend(self.refresh_room_unread(&id).await); }
+                            diffs
+                        }
+                        Err(RecvError::Closed) => { cache_updates = None; continue; }
+                    }
                 }
                 Some((room_id, update)) = self.voice_updates.next(), if !self.voice_updates.is_empty() && *stores_open.borrow() => {
                     if update.is_ok_and(|update| !crate::calls::affects_voice_roster(&update)) {
@@ -491,7 +605,10 @@ impl RoomListWorker {
                 );
             }
         }
-        view::enrich_rooms(rooms, &mut self.room_cache).await;
+        view::enrich_rooms(rooms.iter().copied(), &mut self.room_cache).await;
+        for room in rooms {
+            self.watch_threads_for(room.room_id()).await;
+        }
         let mut diffs: Vec<_> = diffs
             .into_iter()
             .map(|diff| {
@@ -515,6 +632,8 @@ impl RoomListWorker {
             self.rows.apply(diff);
         }
         self.rows.evict(&mut self.room_cache);
+        self.thread_updates
+            .retain(|(room, _), _| self.room_cache.contains_key(room));
         let removed: Vec<_> = self
             .voice_updates
             .keys()
@@ -772,12 +891,15 @@ impl SignedIn {
             let rules = push_rules.snapshot();
             let nicknames = core.core().nickname_changes();
             let (parent_results_tx, parent_results_rx) = mpsc::unbounded_channel();
+            let (thread_changes, thread_changes_rx) = mpsc::unbounded_channel();
             let worker = RoomListWorker {
                 client,
                 push_rules,
                 rules,
                 room_cache: HashMap::new(),
                 voice_updates: StreamMap::new(),
+                thread_updates: HashMap::new(),
+                thread_changes,
                 rows: RoomListRows::default(),
                 sections: RoomSections::default(),
                 options: core.core().room_list_options.subscribe(),
@@ -794,6 +916,7 @@ impl SignedIn {
                     stores_open,
                     rule_changes,
                     parent_results_rx,
+                    thread_changes_rx,
                 )
                 .await;
         })
@@ -821,6 +944,10 @@ impl SignedIn {
         })
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the snapshot and its workers share one subscription lifecycle"
+    )]
     pub(crate) async fn subscribe_timeline(
         &self,
         SubscribeParams {
@@ -871,6 +998,17 @@ impl SignedIn {
         overlay.lock().seed_ban_redactions(bans, redactors);
         // Seeded before the stream starts, so its diffs apply to this snapshot.
         let items = reset_overlay(&room, &overlay, items).await;
+        let corrected_read_marker = if matches!(focus, TimelineFocusView::Live) {
+            let ids: HashSet<_> = items
+                .iter()
+                .filter_map(|item| item.event_id.as_deref())
+                .collect();
+            crate::thread_receipts::corrected_main_marker(&room, |id| ids.contains(id))
+                .await
+                .map(|id| id.to_string())
+        } else {
+            None
+        };
         let task = spawn(
             TimelineWorker {
                 core: self.clone(),
@@ -909,7 +1047,14 @@ impl SignedIn {
             )
             .await;
 
-        let threads_task = self.watch_threads(&room_id);
+        let threads_task = self.watch_threads(&room);
+        let thread_unread = if matches!(focus, TimelineFocusView::Thread { .. }) {
+            None
+        } else {
+            Some(crate::thread_receipts::wire_unread(
+                &crate::thread_receipts::thread_unread_counts(&room).await,
+            ))
+        };
         let bridge_task = (encrypted && !stored_bridge).then(|| self.watch_bridge(&room));
 
         let mut subscriptions = self.state().subscriptions.lock();
@@ -931,6 +1076,8 @@ impl SignedIn {
             subscription,
             items,
             aggregations,
+            corrected_read_marker,
+            thread_unread,
         })
     }
 
@@ -961,24 +1108,71 @@ impl SignedIn {
         })
     }
 
-    fn watch_threads(&self, room_id: &OwnedRoomId) -> Option<Task> {
+    fn watch_threads(&self, room: &matrix_sdk::Room) -> Option<Task> {
         self.client().event_cache().map(|cache| {
             let mut updates = cache.subscribe_to_room_generic_updates();
-            let core = self.clone();
-            let room_id = room_id.clone();
-            core.core().emit(CoreEvent::ThreadsChanged {
-                room_id: room_id.clone(),
-            });
-            spawn(async move {
-                loop {
-                    match updates.recv().await {
-                        Ok(update) if update.room_id != room_id => continue,
-                        Err(RecvError::Closed) => break,
-                        Ok(_) | Err(RecvError::Lagged(_)) => {}
+            let core = Arc::clone(self.core());
+            let watched = room.clone();
+            let receipt_room = room.room_id().to_owned();
+            let (changes, mut wake) = mpsc::unbounded_channel();
+            let receipts = changes.clone();
+            let client = self.client();
+            let handler =
+                client.add_event_handler(move |event: SyncReceiptEvent, room: matrix_sdk::Room| {
+                    let receipts = receipts.clone();
+                    let relevant = room.room_id() == receipt_room
+                        && crate::thread_receipts::own_read_receipt(&event, &room, false);
+                    async move {
+                        if relevant {
+                            let _ = receipts.send(());
+                        }
                     }
-                    core.core().emit(CoreEvent::ThreadsChanged {
-                        room_id: room_id.clone(),
+                });
+            let receipt_handler = client.event_handler_drop_guard(handler);
+            spawn(async move {
+                let _receipt_handler = receipt_handler;
+                let client = watched.client();
+                let mut threads = HashMap::new();
+                loop {
+                    // What follows reads the state those changes led to.
+                    while wake.try_recv().is_ok() {}
+                    // The triggers of the room row, so that its count and the
+                    // marks of the open room are taken from the same state.
+                    let unread = crate::thread_receipts::thread_unread_counts(&watched).await;
+                    if let Some(cache) = client.event_cache() {
+                        for root in unread.keys() {
+                            if !threads.contains_key(root)
+                                && let Some(task) = watch_thread_info(
+                                    cache,
+                                    watched.room_id(),
+                                    root,
+                                    changes.clone(),
+                                    (),
+                                )
+                                .await
+                            {
+                                threads.insert(root.clone(), task);
+                            }
+                        }
+                    }
+                    core.emit(CoreEvent::ThreadsChanged {
+                        room_id: watched.room_id().to_owned(),
+                        unread: crate::thread_receipts::wire_unread(&unread),
                     });
+                    loop {
+                        tokio::select! {
+                            change = wake.recv() => {
+                                if change.is_none() { return; }
+                                break;
+                            }
+
+                            update = updates.recv() => match update {
+                                Ok(update) if update.room_id != watched.room_id() => {},
+                                Err(RecvError::Closed) => return,
+                                Ok(_) | Err(RecvError::Lagged(_)) => break,
+                            }
+                        }
+                    }
                 }
             })
             .abort_on_drop()
