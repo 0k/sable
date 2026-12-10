@@ -103,13 +103,13 @@
       }}
     >
       {#if persona}
-        {const light = $derived(persona.color_on_light ?? persona.color_on_dark)}
-        {const dark = $derived(persona.color_on_dark ?? persona.color_on_light)}
+        {const light = $derived(nameColorOnLight(persona.color_on_light ?? persona.color_on_dark))}
+        {const dark = $derived(nameColorOnDark(persona.color_on_dark ?? persona.color_on_light))}
         <Avatar id={persona.id} src={persona.avatar_url} name={persona.display_name} size="small" />
         <span
           class={['persona-option-name sender-identity-name', { tinted: light !== null }]}
-          style:--name-color-on-light={nameColorOnLight(light) ?? undefined}
-          style:--name-color-on-dark={nameColorOnDark(dark) ?? undefined}
+          style:--name-color-on-light={light ?? undefined}
+          style:--name-color-on-dark={dark ?? undefined}
         >
           {persona.display_name}
         </span>
