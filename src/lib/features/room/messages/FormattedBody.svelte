@@ -914,15 +914,7 @@
     position: relative;
   }
 
-  /* Linked code keeps the link colour, and its underline only shows on hover. */
-  .formatted-body :global(a:has(> code)) {
-    text-decoration: none;
-  }
-
-  .formatted-body :global(a:has(> code):hover) {
-    text-decoration: underline;
-  }
-
+  /* Linked code keeps the link colour. */
   .formatted-body :global(a > code:not(pre code)) {
     color: inherit;
   }
