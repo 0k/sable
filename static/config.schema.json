@@ -1973,6 +1973,11 @@
           ],
           "default": "unchanged"
         },
+        "advancedSettings": {
+          "title": "Advanced settings",
+          "type": "boolean",
+          "default": false
+        },
         "developerTools": {
           "title": "Enable developer tools",
           "type": "boolean",
@@ -3713,6 +3718,11 @@
           ],
           "default": "unchanged"
         },
+        "advancedSettings": {
+          "title": "Advanced settings",
+          "type": "boolean",
+          "default": false
+        },
         "developerTools": {
           "title": "Enable developer tools",
           "type": "boolean",
@@ -3762,6 +3772,55 @@
           "title": "Show translation strings",
           "type": "boolean",
           "default": false
+        }
+      }
+    },
+    "settingsLevels": {
+      "description": "Where settings show: with the others (`shown`), only once \"Advanced settings\" is turned on (`advanced`), or nowhere (`hidden`). A level changes nothing else: a hidden setting keeps its value, its default and its lock. Deployment only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "enum": [
+            "shown",
+            "advanced",
+            "hidden"
+          ],
+          "default": "shown",
+          "description": "Level of every setting and custom panel left unnamed."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Level of a setting, by its name in `settingsDefaults`.",
+          "additionalProperties": {
+            "enum": [
+              "shown",
+              "advanced",
+              "hidden"
+            ]
+          }
+        },
+        "panels": {
+          "type": "object",
+          "description": "Level of a custom panel of the settings pages, by its identifier. The settings a panel draws take its level.",
+          "additionalProperties": {
+            "enum": [
+              "shown",
+              "advanced",
+              "hidden"
+            ]
+          }
+        },
+        "pages": {
+          "type": "object",
+          "description": "Level of a settings page, by the last part of its address. It caps the level of what the page holds. A page left unnamed shows whenever it has something to show.",
+          "additionalProperties": {
+            "enum": [
+              "shown",
+              "advanced",
+              "hidden"
+            ]
+          }
         }
       }
     }

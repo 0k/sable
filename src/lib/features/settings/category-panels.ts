@@ -1,5 +1,6 @@
 import type { Component } from 'svelte';
 
+import { showsPanel } from '#lib/settings/levels.svelte.js';
 import {
   settingsPanels,
   type SettingsContext,
@@ -95,7 +96,7 @@ export const panelComponents: Partial<Record<string, Component>> = {
 export function panelsFor(categoryId: string, context: SettingsContext): CategoryPanel[] {
   return (settingsPanels[categoryId] ?? []).flatMap((panel) => {
     const component = panelComponents[panel.id];
-    if (!component || panel.supported?.(context) === false) return [];
+    if (!component || !showsPanel(panel.id) || panel.supported?.(context) === false) return [];
     return [{ ...panel, component }];
   });
 }

@@ -9,6 +9,7 @@ import UploadSimpleIcon from 'phosphor-svelte/lib/UploadSimpleIcon';
 import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
 import type { ServerSupportView } from '#src/generated/protocol';
 import type { FreeTextPreference, Preferences, RangePreference } from './definitions';
+import { showsPage, showsPanel, showsSetting } from './levels.svelte';
 import { accessibilityCategory } from './registry/accessibility';
 import { appearanceCategory } from './registry/appearance';
 import { callsCategory } from './registry/calls';
@@ -322,14 +323,29 @@ function allOf(...gates: (SettingsGate | undefined)[]): SettingsGate | undefined
   return (context) => defined.every((gate) => gate(context));
 }
 
+/** Declared for the search rows of what their page draws itself, so they show with it. */
+const PAGE_DRAWN_PANELS: ReadonlySet<string | undefined> = new Set(['profile', 'security']);
+
+/** The deployment's `settingsLevels`: a page caps what it holds, and a custom panel the
+    settings it draws. Rows, the search and the Home card all read this through `supported`. */
+function levelGate(page: string, panel: string | undefined, setting?: string): SettingsGate {
+  if (PAGE_DRAWN_PANELS.has(panel)) return () => showsPage(page);
+  return () =>
+    showsPage(page) &&
+    (panel !== undefined ? showsPanel(panel) : setting === undefined || showsSetting(setting));
+}
+
 export const settingsCategories: SettingsCategory[] = categories.map((category) => {
   const panels = settingsPanels[category.id] ?? [];
   const panelGate = (id: string | undefined) => panels.find((panel) => panel.id === id)?.supported;
   return {
     ...category,
+    // A getter-backed name stays live, as the labels of the rows do below.
+    get name() {
+      return category.name;
+    },
     items: category.items.map((item) => {
-      const gate = panelGate(item.panel);
-      if (!gate) return item;
+      const gate = allOf(levelGate(category.id, item.panel, item.key), panelGate(item.panel));
       // Copy descriptors so getter-backed labels stay live.
       const gated = Object.defineProperties({}, Object.getOwnPropertyDescriptors(item));
       return Object.assign(gated, { supported: allOf(gate, item.supported) }) as typeof item;
@@ -339,7 +355,7 @@ export const settingsCategories: SettingsCategory[] = categories.map((category) 
         icon: category.icon,
         section: panel.section,
         ...target,
-        supported: allOf(panel.supported, target.supported),
+        supported: allOf(levelGate(category.id, panel.id), panel.supported, target.supported),
       }))
     ),
   };
