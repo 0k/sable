@@ -262,6 +262,7 @@ html {
     --bg-container-active: #2d2c36;
     --bg-container-line: #363541;
     --bg-on-container: #eae8f0;
+    --read-text-strength: 55%;
 
     /* Surface */
     --surface-container: #24232c;
@@ -357,6 +358,7 @@ html {
   --bg-container-active: #2d2c36;
   --bg-container-line: #363541;
   --bg-on-container: #eae8f0;
+  --read-text-strength: 55%;
   --surface-container: #24232c;
   --surface-container-hover: #2d2c36;
   --surface-container-active: #363541;

@@ -1581,4 +1581,20 @@
       min-height: 2rem;
     }
   }
+
+  .room-row-wrap:not(.thread-row) > .room-row:not([aria-current='page']) {
+    color: color-mix(
+      in srgb,
+      var(--bg-on-container) var(--read-text-strength, 65%),
+      var(--bg-container)
+    );
+  }
+
+  .room-row-wrap:not(.thread-row) > .room-row.unread:not([aria-current='page']) {
+    color: var(--bg-on-container);
+  }
+
+  .room-row-wrap > .room-row:not(.unread, [aria-current='page']) .room-avatar {
+    opacity: 0.6;
+  }
 </style>
