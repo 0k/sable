@@ -2685,7 +2685,7 @@
     "nameColorCorrectionOff": "Off",
     "renderRoomColors": "Use room colours instead of profile colours",
     "colorNames": "Colour names",
-    "colorNamesHint": "Give each person's name its own colour, and role holders their role colour. When off, names use the text colour.",
+    "colorNamesHint": "Show name colours: one for each person, role colours, and the colours people choose for a profile, a room or a persona. When off, names use the text colour.",
     "renderProfileColors": "Show profile name colours",
     "renderProfileColorsHint": "Colours people choose for their name in their profile. When off, names take their room or role colour instead.",
     "accessibilityTitle": "Accessibility",

@@ -103,14 +103,13 @@
       }}
     >
       {#if persona}
-        {@const light = persona.color_on_light ?? persona.color_on_dark}
-        {@const dark = persona.color_on_dark ?? persona.color_on_light}
+        {@const light = nameColorOnLight(persona.color_on_light ?? persona.color_on_dark)}
+        {@const dark = nameColorOnDark(persona.color_on_dark ?? persona.color_on_light)}
         <Avatar id={persona.id} src={persona.avatar_url} name={persona.display_name} size="small" />
         <span
           class={['persona-option-name sender-identity-name', { tinted: light !== null }]}
-          style:--name-color-on-light={nameColorOnLight(light) ?? undefined}
-          style:--name-color-on-dark={nameColorOnDark(dark) ?? undefined}
-          >{persona.display_name}</span
+          style:--name-color-on-light={light ?? undefined}
+          style:--name-color-on-dark={dark ?? undefined}>{persona.display_name}</span
         >
         {#if selected?.persona_id === persona.id}<CheckIcon />{/if}
       {:else}
