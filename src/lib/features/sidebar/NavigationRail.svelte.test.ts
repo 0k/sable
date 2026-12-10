@@ -138,7 +138,9 @@ test('badges unread direct chats', async () => {
   expect(within(tab('common.directMessages')).getByText('3').closest('.unread-badge')).toHaveClass(
     'unread-badge-count'
   );
-  expect(tab('common.directMessages')).toHaveAccessibleDescription('nav.unreadMentions:3');
+  expect(tab('common.directMessages')).toHaveAccessibleDescription(
+    'nav.unreadMessages:3, nav.unreadMentions:3'
+  );
 });
 
 test('badges the unspaced section', async () => {
@@ -149,8 +151,9 @@ test('badges the unspaced section', async () => {
   });
   await tick();
 
-  expect(within(tab('nav.unspaced')).getByText('2').closest('.unread-badge')).toHaveClass(
-    'unread-badge-count'
+  expect(within(tab('nav.unspaced')).getByText('4').closest('.unread-badge')).toHaveClass(
+    'unread-badge-count',
+    'unread-badge-personal'
   );
 });
 
@@ -178,7 +181,7 @@ test('home carries no badge, the unspaced section does', async () => {
   await tick();
 
   expect(tab('nav.home').querySelector('.unread-badge')).toBeNull();
-  expect(within(tab('nav.unspaced')).getByText('2')).toBeInTheDocument();
+  expect(within(tab('nav.unspaced')).getByText('4')).toBeInTheDocument();
 });
 
 test('search leaves the rail when the preference is off', async () => {
@@ -193,12 +196,15 @@ test('search leaves the rail when the preference is off', async () => {
   expect(screen.queryByRole('treeitem', { name: 'common.searchMessages' })).not.toBeInTheDocument();
 });
 
-test('uses a dot for ordinary unread messages outside spaces', async () => {
+test('counts ordinary unread messages outside spaces in a neutral badge', async () => {
   renderRail({ spaces: [], unspacedUnread: { unread: 2, highlight: 0 }, mobile: true });
   await tick();
 
-  expect(tab('nav.unspaced').querySelector('.unread-badge-dot')).toBeInTheDocument();
-  expect(tab('nav.unspaced').querySelector('.unread-badge-count')).not.toBeInTheDocument();
+  expect(within(tab('nav.unspaced')).getByText('2').closest('.unread-badge')).toHaveClass(
+    'unread-badge-count',
+    'unread-badge-neutral'
+  );
+  expect(tab('nav.unspaced').querySelector('.unread-badge-dot')).not.toBeInTheDocument();
   expect(tab('nav.unspaced')).toHaveAccessibleDescription('nav.unreadMessages:2');
 });
 
@@ -260,7 +266,7 @@ test('shows unread direct rooms as individual avatars', async () => {
   expect(people.map((person) => person.textContent.trim())).toEqual(['B', 'C']);
 });
 
-test('badges a space with its mentions and dots one with only unread messages', async () => {
+test('badges a space with all its unread messages, coloured when it has mentions', async () => {
   renderRail({
     spaces: [space('!a:example.org', 'Alpha'), space('!b:example.org', 'Beta')],
     spaceUnread: new Map([
@@ -271,11 +277,16 @@ test('badges a space with its mentions and dots one with only unread messages', 
   });
   await tick();
 
-  expect(within(tab('Alpha')).getByText('3').closest('.unread-badge')).toHaveClass(
-    'unread-badge-count'
+  expect(within(tab('Alpha')).getByText('7').closest('.unread-badge')).toHaveClass(
+    'unread-badge-count',
+    'unread-badge-personal'
   );
-  expect(tab('Beta').querySelector('.unread-badge-count')).not.toBeInTheDocument();
-  expect(tab('Beta').querySelector('.unread-badge-dot')).toBeInTheDocument();
+  expect(tab('Alpha')).toHaveAccessibleDescription('nav.unreadMessages:7, nav.unreadMentions:3');
+  expect(within(tab('Beta')).getByText('4').closest('.unread-badge')).toHaveClass(
+    'unread-badge-count',
+    'unread-badge-neutral'
+  );
+  expect(tab('Beta').querySelector('.unread-badge-dot')).not.toBeInTheDocument();
   expect(tab('Beta')).toHaveAccessibleDescription('nav.unreadMessages:4');
   expect(tab('nav.unspaced')).toHaveAccessibleDescription('');
 });
@@ -312,7 +323,7 @@ test('a space badge follows unread changes without re-running its avatar', async
   });
   await tick();
 
-  expect(within(tab('Alpha')).getByText('1').closest('.unread-badge')).toHaveClass(
+  expect(within(tab('Alpha')).getByText('2').closest('.unread-badge')).toHaveClass(
     'unread-badge-count'
   );
   expect(mediaImageReads.count).toBe(reads);
@@ -592,7 +603,7 @@ test('shows a collapsed folder as one tab, with the names of the spaces inside',
   const folder = screen.getByRole('treeitem', { name: 'nav.folderExpand:Alpha, Beta' });
   expect(folder).toHaveAttribute('aria-expanded', 'false');
   expect(folder.querySelectorAll('.folder-tile')).toHaveLength(2);
-  expect(folder.querySelector('.unread-badge-dot')).toBeInTheDocument();
+  expect(within(folder).getByText('3').closest('.unread-badge')).toHaveClass('unread-badge-count');
   expect(folder).toHaveAccessibleDescription('nav.unreadMessages:3');
   expect(screen.queryByRole('treeitem', { name: 'Alpha' })).not.toBeInTheDocument();
 

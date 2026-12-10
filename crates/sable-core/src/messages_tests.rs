@@ -2122,7 +2122,7 @@ async fn reading_a_thread_sends_only_a_receipt_scoped_to_its_root() {
     .unwrap();
 }
 
-async fn receipt_body(read: &str, viewed: Option<&str>) -> Value {
+async fn receipt_bodies(read: &str, viewed: Option<&str>) -> Vec<Value> {
     use crate::api::timeline::MarkReadParams;
     use matrix_sdk_test::{JoinedRoomBuilder, User, event_factory::EventFactory};
     let server = MatrixMockServer::new().await;
@@ -2154,7 +2154,6 @@ async fn receipt_body(read: &str, viewed: Option<&str>) -> Value {
             "^/_matrix/client/v3/rooms/{room_id}/receipt/m.read/.*$"
         )))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
-        .expect(1)
         .mount(server.server())
         .await;
     let core = core(&server, client).await;
@@ -2171,42 +2170,229 @@ async fn receipt_body(read: &str, viewed: Option<&str>) -> Value {
     .await
     .unwrap();
     let requests = server.server().received_requests().await.unwrap();
-    let receipt = requests
+    requests
         .iter()
-        .find(|request| request.url.path().contains("/receipt/m.read/"))
+        .filter(|request| request.url.path().contains("/receipt/m.read/"))
+        .map(|receipt| serde_json::from_slice(&receipt.body).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "verify the full receipt exchange and resulting row"
+)]
+async fn reading_an_inline_reply_only_reads_main_through_the_preceding_event() {
+    use crate::api::timeline::MarkReadParams;
+    use matrix_sdk_test::{JoinedRoomBuilder, User, event_factory::EventFactory};
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .on_builder(|builder| builder.with_threading_support(crate::session::THREADING_SUPPORT))
+        .build()
+        .await;
+    let room_id = room_id!("!thread:example.org");
+    let root = event_id!("$root");
+    let target = event_id!("$target");
+    let main = event_id!("$main");
+    let me = client.user_id().unwrap().to_owned();
+    let factory = EventFactory::new().room(room_id).sender(User::Bob);
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(factory.text_msg("root").event_id(root))
+                .add_timeline_event(factory.text_msg("main").event_id(main))
+                .add_timeline_event(
+                    factory
+                        .text_msg("target")
+                        .event_id(target)
+                        .in_thread(root, root),
+                )
+                .add_timeline_event(
+                    factory
+                        .text_msg("newer")
+                        .event_id(event_id!("$newer"))
+                        .in_thread(root, target),
+                ),
+        )
+        .await;
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::path_regex(format!(
+            "^/_matrix/client/v3/rooms/{room_id}/(receipt/m.read/.*|read_markers)$"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(server.server())
+        .await;
+    let core = core(&server, client.clone()).await;
+    core.settings
+        .private_receipts
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    core.run(MarkReadParams {
+        room_id: room_id.to_owned(),
+        event_id: Some(target.to_owned()),
+        thread_root: None,
+        subscription: None,
+        fully_read: true,
+    })
+    .await
+    .unwrap();
+    let receipts = server
+        .server()
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|request| {
+            request.url.path().contains("/receipt/")
+                || request.url.path().ends_with("/read_markers")
+        })
+        .map(|request| {
+            (
+                request
+                    .url
+                    .path_segments()
+                    .unwrap()
+                    .next_back()
+                    .unwrap()
+                    .to_owned(),
+                serde_json::from_slice::<Value>(&request.body).unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        receipts,
+        [
+            (main.to_string(), json!({"thread_id": "main"})),
+            ("read_markers".to_owned(), json!({"m.fully_read": main})),
+        ]
+    );
+    let joined = server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id).add_receipt(
+                factory
+                    .read_receipts()
+                    .add(
+                        main,
+                        &me,
+                        ruma::events::receipt::ReceiptType::Read,
+                        ruma::events::receipt::ReceiptThread::Main,
+                    )
+                    .into_event(),
+            ),
+        )
+        .await;
+    let item = matrix_sdk_ui::room_list_service::RoomListItem::from(joined);
+    let mut cache = std::collections::HashMap::new();
+    crate::view::enrich_rooms([&item], &mut cache).await;
+    let row = crate::view::room_list_item(
+        &item,
+        &cache,
+        &ruma::push::Ruleset::server_default(&me),
+        &crate::nicknames::Nicknames::default(),
+    );
+    assert_eq!(row.unread, 2);
+}
+
+#[tokio::test]
+async fn reading_past_a_read_main_event_only_moves_the_marker() {
+    use crate::api::timeline::MarkReadParams;
+    use matrix_sdk_test::{JoinedRoomBuilder, User, event_factory::EventFactory};
+    use ruma::events::receipt::{ReceiptThread, ReceiptType};
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .on_builder(|builder| builder.with_threading_support(crate::session::THREADING_SUPPORT))
+        .build()
+        .await;
+    let me = client.user_id().unwrap().to_owned();
+    let room_id = room_id!("!thread:example.org");
+    let root = event_id!("$root");
+    let main = event_id!("$main");
+    let reply = event_id!("$reply");
+    let factory = EventFactory::new().room(room_id).sender(User::Bob);
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(factory.text_msg("root").event_id(root))
+                .add_timeline_event(factory.text_msg("main").event_id(main))
+                .add_timeline_event(
+                    factory
+                        .text_msg("reply")
+                        .event_id(reply)
+                        .in_thread(root, root),
+                )
+                .add_receipt(
+                    factory
+                        .read_receipts()
+                        .add(main, &me, ReceiptType::Read, ReceiptThread::Main)
+                        .into_event(),
+                ),
+        )
+        .await;
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::path_regex(format!(
+            "^/_matrix/client/v3/rooms/{room_id}/(receipt/.*|read_markers)$"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+    core.settings
+        .private_receipts
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    let mut sent = Vec::new();
+    for fully_read in [false, true] {
+        core.run(MarkReadParams {
+            room_id: room_id.to_owned(),
+            event_id: Some(reply.to_owned()),
+            thread_root: None,
+            subscription: None,
+            fully_read,
+        })
+        .await
         .unwrap();
-    serde_json::from_slice(&receipt.body).unwrap()
+        let requests: Vec<Value> = server
+            .server()
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|request| {
+                request.url.path().contains("/receipt/")
+                    || request.url.path().ends_with("/read_markers")
+            })
+            .map(|request| serde_json::from_slice(&request.body).unwrap())
+            .collect();
+        sent.push(requests);
+    }
+    assert_eq!(sent, [vec![], vec![json!({"m.fully_read": main})]]);
 }
 
 #[tokio::test]
 async fn a_receipt_names_the_thread_of_its_event() {
+    for read in ["$reply", "$reaction", "$main"] {
+        assert_eq!(
+            receipt_bodies(read, None).await,
+            [json!({"thread_id": "main"})]
+        );
+    }
     assert_eq!(
-        receipt_body("$reply", None).await,
-        json!({"thread_id": "$root"})
+        receipt_bodies("$reply", Some("$other")).await,
+        [json!({"thread_id": "$root"})]
     );
-    assert_eq!(
-        receipt_body("$reaction", None).await,
-        json!({"thread_id": "$root"})
-    );
-    assert_eq!(
-        receipt_body("$reply", Some("$other")).await,
-        json!({"thread_id": "$root"})
-    );
-    assert_eq!(
-        receipt_body("$main", None).await,
-        json!({"thread_id": "main"})
-    );
-    assert_eq!(
-        receipt_body("$main", Some("$root")).await,
-        json!({"thread_id": "main"})
-    );
+    assert_eq!(receipt_bodies("$main", Some("$root")).await, [json!({})]);
 }
 
 #[tokio::test]
 async fn the_root_of_a_viewed_thread_is_read_in_it() {
     assert_eq!(
-        receipt_body("$root", Some("$root")).await,
-        json!({"thread_id": "$root"})
+        receipt_bodies("$root", Some("$root")).await,
+        [json!({"thread_id": "$root"})]
     );
 }
 

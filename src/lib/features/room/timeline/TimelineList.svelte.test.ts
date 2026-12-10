@@ -1131,8 +1131,9 @@ test('a notification context loaded up to the newest message marks the room read
   expect(read).toHaveBeenCalledWith('$after', true);
 });
 
-test('a notification for an unloaded thread reply lands on its root', async () => {
+test('a notification for an unloaded thread reply lands on the inline reply', async () => {
   const jumps = vi.spyOn(TimelineWindow.prototype, 'jumpTo');
+  const openThread = vi.fn();
   const roomTimeline = timeline();
   roomTimeline.items = [readMarker('marker'), item('latest')];
   const requestUnread = vi.fn((eventId: string) => {
@@ -1145,6 +1146,7 @@ test('a notification for an unloaded thread reply lands on its root', async () =
       list: {
         timeline: roomTimeline,
         landingEventId: '$reply',
+        callbacks: { onOpenThread: openThread },
         onRequestUnread: requestUnread,
         onRequestHistory: () => Promise.resolve(true),
         onRequestFuture: () => Promise.resolve(true),
@@ -1158,8 +1160,56 @@ test('a notification for an unloaded thread reply lands on its root', async () =
   await runAnimationFrames();
 
   expect(requestUnread).toHaveBeenCalledTimes(1);
-  expect(jumps).toHaveBeenCalledWith(expect.stringContaining('root'), 'center');
-  expect(document.querySelector('.message.highlighted')?.textContent).toContain('root');
+  expect(jumps).toHaveBeenCalledWith('event:$reply', 'center');
+  const inline = document.querySelector('[data-event-id="$reply"]');
+  const reply = within(inline as HTMLElement).getByRole('button', { name: 'reply' });
+  expect(reply).toHaveClass('highlighted');
+  reply.click();
+  expect(openThread).toHaveBeenCalledWith('$root', '$reply');
+});
+
+test('marks the trailing unread replies of a thread and lands on the first one at every visit', async () => {
+  const jumps = vi.spyOn(TimelineWindow.prototype, 'jumpTo');
+  for (let visit = 0; visit < 2; visit += 1) {
+    const roomTimeline = timeline();
+    Object.assign(roomTimeline, { threadUnread: { $root: 2 } });
+    const reply = (id: string, is_own = false) => ({
+      ...item(id),
+      thread_root: '$root',
+      is_own,
+    });
+    roomTimeline.items = [
+      item('root'),
+      reply('seen'),
+      reply('first'),
+      reply('own', true),
+      reply('last'),
+      ...Array.from({ length: 20 }, (_, index) => item(`after-${index}`)),
+    ];
+    const view = render(TimelineListHarness, {
+      props: {
+        list: {
+          timeline: roomTimeline,
+          hasUnread: true,
+          callbacks: { onOpenThread: vi.fn() },
+          onRead: () => Promise.resolve(),
+          onRequestHistory: () => Promise.resolve(true),
+          onRequestFuture: () => Promise.resolve(true),
+        },
+      },
+    });
+    viewport();
+    await flushed();
+    await runAnimationFrames();
+    expect(
+      [...document.querySelectorAll('button.line.unread')].map((line) =>
+        line.closest('[data-event-id]')?.getAttribute('data-event-id')
+      )
+    ).toEqual(['$first', '$last']);
+    expect(jumps).toHaveBeenCalledWith('event:$first', 'center');
+    jumps.mockClear();
+    view.unmount();
+  }
 });
 
 test('does not eagerly paginate a scrollable initial timeline', async () => {
