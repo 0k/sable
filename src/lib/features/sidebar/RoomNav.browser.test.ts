@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import type { NotificationModeView, RoomListItemView } from '#src/generated/protocol';
@@ -8,6 +8,18 @@ import { roomNotifications, roomUnread } from '#lib/rooms/unread.js';
 import { expectNoA11yViolations, ICONS_HIDDEN_BY_LAYOUT } from '#lib/test-support/a11y.js';
 import { visit } from '#lib/test-support/app-state.js';
 import { roomView } from '#lib/test-support/room-views.js';
+
+import type { SidebarThread, ThreadSidebar } from './thread-sidebar.svelte.js';
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    emulateColorScheme: (scheme: 'light' | 'dark') => Promise<void>;
+  }
+}
+
+const threadsFixture = vi.hoisted(() => ({
+  sidebar: undefined as Pick<ThreadSidebar, 'rows' | 'discover'> | undefined,
+}));
 
 const roomsFixture = vi.hoisted(() => {
   const fixture = {
@@ -53,6 +65,10 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
   );
   return { ...actual, usePresenceStore: () => ({ get: () => null, peek: () => null }) };
 });
+vi.mock('./thread-sidebar.svelte.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./thread-sidebar.svelte.js')>()),
+  useThreadSidebar: () => threadsFixture.sidebar,
+}));
 
 import { core } from '#lib/core/__mocks__/context.js';
 
@@ -61,6 +77,8 @@ import RoomNavHarness from './RoomNavHarness.test.svelte';
 afterEach(async () => {
   visit('/');
   roomsFixture.rooms = [];
+  threadsFixture.sidebar = undefined;
+  await commands.emulateColorScheme('light');
   await page.viewport(414, 800);
 });
 
@@ -506,4 +524,74 @@ test('room rows are 2rem tall, like member rows', async () => {
   expect(
     (document.querySelector('.room-list .room-row') as HTMLElement).getBoundingClientRect().height
   ).toBe(2 * rem);
+});
+
+function showThreads(roomId: string, threads: Partial<SidebarThread>[]): void {
+  const rows = threads.map((thread, index) => ({
+    id: `$thread${String(index)}:example.org`,
+    title: '',
+    timestamp: 0,
+    pinned: false,
+    unread: false,
+    ...thread,
+  }));
+  threadsFixture.sidebar = { rows: (id) => (id === roomId ? rows : []), discover: () => {} };
+}
+
+/** The colour of a row's name and the opacity of its glyph icon. */
+function rowColours(name: string) {
+  for (const row of document.querySelectorAll('.room-list .room-row')) {
+    const label = row.querySelector('.room-name') ?? row.querySelector(':scope > span');
+    const icon = row.querySelector('.room-avatar-icon.glyph') ?? row.querySelector(':scope > svg');
+    if (label?.textContent !== name || !icon) continue;
+    return {
+      nameColour: getComputedStyle(label).color,
+      iconOpacity: getComputedStyle(icon).opacity,
+    };
+  }
+  throw new Error(`no row named ${name} with a glyph icon is rendered`);
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`thread rows take the name colour and the icon opacity of room rows, read and unread (${scheme})`, async () => {
+    await commands.emulateColorScheme(scheme);
+    roomsFixture.rooms = [
+      room({ room_id: '!read:example.org', name: 'Read room' }),
+      room({ room_id: '!unread:example.org', name: 'Unread room', unread: 2 }),
+    ];
+    showThreads('!read:example.org', [
+      { title: 'Read thread' },
+      { title: 'Unread thread', unread: true },
+    ]);
+    await mountNav({ width: 18 });
+    await expect.poll(() => document.querySelectorAll('.thread-row').length).toBe(2);
+
+    expect(rowColours('Read thread')).toEqual(rowColours('Read room'));
+    expect(rowColours('Unread thread')).toEqual(rowColours('Unread room'));
+    expect(rowColours('Read room')).not.toEqual(rowColours('Unread room'));
+  });
+}
+
+test('an open thread row keeps the colours of an open room row', async () => {
+  const { setPreference } = await import('#lib/settings/preferences.svelte.js');
+  setPreference('showHome', true);
+  onTestFinished(() => {
+    setPreference('showHome', false);
+  });
+  roomsFixture.rooms = [room({ room_id: '!a:example.org', name: 'General' })];
+  showThreads('!a:example.org', [{ id: '$topic:example.org', title: 'Topic' }]);
+  const roomPath = `/home/${encodeURIComponent('!a:example.org')}`;
+
+  visit(roomPath);
+  const roomOpen = await mountNav({ width: 18 });
+  await expect.poll(() => document.querySelector('.room-row[aria-current="page"]')).not.toBeNull();
+  const openRoom = rowColours('General');
+  await roomOpen.unmount();
+
+  visit(`${roomPath}?thread=${encodeURIComponent('$topic:example.org')}`);
+  await mountNav({ width: 18 });
+  await expect
+    .poll(() => document.querySelector('.thread-row .room-row[aria-current="page"]'))
+    .not.toBeNull();
+  expect(rowColours('Topic')).toEqual(openRoom);
 });
