@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 
 import {
   findMember,
@@ -11,9 +11,16 @@ import {
 } from './members.js';
 
 import type { MemberView, PerMessageProfileView, ProfileView } from '#src/generated/protocol';
+import { profileOverrides } from '#lib/profile/profile-overrides.svelte.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
+import { accessibilityCategory } from '#lib/settings/registry/accessibility.js';
 import { nameColorOnDark, nameColorOnLight } from '#lib/ui/primitives/readable-color.js';
 import { senderColor } from '../timeline/timeline-format';
+
+afterEach(() => {
+  setPreference('colorNames', true);
+  profileOverrides.entries = new Map();
+});
 
 const members = [
   { user_id: '@kris:example.org', display_name: 'Kris', avatar_url: 'mxc://a' },
@@ -120,6 +127,86 @@ test('names use the text colour, with no per-person or role colour, unless names
   } finally {
     setPreference('colorNames', true);
   }
+});
+
+const BOB = '@bob:example.org';
+const CHOSEN = { name_color_light: '#2f5a1f', name_color_dark: '#9fd07c' } as ProfileView;
+
+test.each([
+  {
+    source: 'a colour the viewer gave that person',
+    colors: () => {
+      profileOverrides.entries = new Map([
+        [
+          BOB,
+          {
+            user_id: BOB,
+            display_name: { kind: 'unset' },
+            avatar: { kind: 'unset' },
+            color: { kind: 'set', light: '#2f5a1f', dark: '#9fd07c' },
+          },
+        ],
+      ]);
+      return senderDisplayColors(BOB, null);
+    },
+  },
+  {
+    source: 'a persona',
+    colors: () =>
+      senderDisplayColors(
+        BOB,
+        null,
+        persona({ color_on_light: '#2f5a1f', color_on_dark: '#9fd07c' })
+      ),
+  },
+  {
+    source: 'the room',
+    colors: () =>
+      senderDisplayColors(BOB, null, null, false, {
+        colorOnLight: '#2f5a1f',
+        colorOnDark: '#9fd07c',
+        pronouns: [],
+      }),
+  },
+  { source: 'their profile', colors: () => senderDisplayColors(BOB, CHOSEN) },
+  {
+    source: 'your own profile',
+    colors: () => senderDisplayColors('@me:example.org', CHOSEN, null, true),
+  },
+])('a name takes no colour from $source unless names are coloured', ({ colors }) => {
+  setPreference('colorNames', false);
+  expect(colors()).toEqual({
+    nameColor: 'var(--surface-on-container)',
+    nameColorLight: null,
+    nameColorDark: null,
+    tinted: false,
+  });
+
+  setPreference('colorNames', true);
+  expect(colors()).toEqual(
+    expect.objectContaining({ nameColorLight: '#2f5a1f', nameColorDark: '#9fd07c', tinted: true })
+  );
+});
+
+test('a persona with a name colour is not tinted unless names are coloured', () => {
+  const tinted = persona({ color_on_light: '#2f5a1f', color_on_dark: '#9fd07c' });
+
+  setPreference('colorNames', false);
+  expect(personaWithColor(tinted)).toBeNull();
+
+  setPreference('colorNames', true);
+  expect(personaWithColor(tinted)).toBe(tinted);
+});
+
+test('the other name colour settings stay disabled until names are coloured', () => {
+  const settings = accessibilityCategory.items.filter((item) => item.section === 'name-colors');
+
+  expect(settings.map((item) => [item.key, item.gatedBy ?? null])).toEqual([
+    ['colorNames', null],
+    ['nameColorCorrection', 'colorNames'],
+    ['renderRoomColors', 'colorNames'],
+    ['renderProfileColors', 'colorNames'],
+  ]);
 });
 
 test('a reply fallback is stripped by display name in either form', () => {

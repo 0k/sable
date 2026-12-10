@@ -33,6 +33,20 @@ const SWEEP = Array.from({ length: 36 }, (_, index) => index * 10).flatMap((hue)
   )
 );
 
+test('a name or a role takes no colour unless names are coloured', () => {
+  try {
+    preferences.colorNames = false;
+
+    expect(nameColorOnLight('#2f5a1f')).toBeNull();
+    expect(nameColorOnDark('#9fd07c')).toBeNull();
+    expect(roleColorOnLight('#0088ff')).toBeNull();
+    expect(roleColorOnDark('#0088ff')).toBeNull();
+    expect(nameColorOn('#1b1b3a', WHITE)).toBeNull();
+  } finally {
+    preferences.colorNames = true;
+  }
+});
+
 test('a colour that already passes is returned unchanged', () => {
   expect(nameColorOn('#1b1b3a', WHITE)).toBe('#1b1b3a');
   expect(nameColorOn('#F4E7C8', BLACK)).toBe('#f4e7c8');
