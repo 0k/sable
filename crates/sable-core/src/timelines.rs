@@ -487,7 +487,7 @@ pub(crate) async fn build_room_timeline(
         .with_unable_to_decrypt_hook(crate::utd::hook(room))
         .with_focus(match focus {
             TimelineFocusView::Live => TimelineFocus::Live {
-                hide_threaded_events: true,
+                hide_threaded_events: false,
             },
             TimelineFocusView::Event { event_id } => TimelineFocus::Event {
                 target: event_id.clone(),

@@ -43,7 +43,7 @@ export interface MessageCallbacks {
   onCancelContext?: () => void;
   onEdit?: (eventId: string, body: string, html: string | null, mediaCaption?: boolean) => void;
   onDelete?: (eventId: string, reason: string | null) => void;
-  onOpenThread?: (rootEventId: string) => void;
+  onOpenThread?: (rootEventId: string, targetEventId?: string | null) => void;
   onCopyLink?: (eventId: string, format?: 'matrix' | 'external') => void;
 }
 

@@ -10,6 +10,7 @@ export class TimelineUnread {
   firstEventId = $state<string | null>(null);
   failed = $state(false);
   #readEventId: string | null = null;
+  #unreadCount = 0;
   #disposed = false;
   #task: Promise<void> | null = null;
   #lastEventId: string | null | undefined;
@@ -27,13 +28,16 @@ export class TimelineUnread {
     hasUnread: boolean,
     load?: () => Promise<string | null>,
     visibleItems: readonly TimelineItemView[] = items,
-    readEventId: string | null = null
+    readEventId: string | null = null,
+    /** How many of the latest messages are unread, when the caller counted them. */
+    unreadCount = 0
   ): Promise<void> {
     if (this.#task) return this.#task;
     if (this.initialized && !this.failed) return Promise.resolve();
     if (!this.initialized) {
       this.active = hasUnread;
       this.#readEventId ??= readEventId;
+      this.#unreadCount = unreadCount;
     }
     this.initialized = true;
     this.failed = false;
@@ -71,12 +75,28 @@ export class TimelineUnread {
       if (next) this.firstEventId = next.event_id;
       return;
     }
+    if (this.#unreadCount > 0) {
+      // The unread messages were counted: the first one is that many from
+      // the end, whatever is loaded before it and wherever reading stopped.
+      const unread = visibleItems.filter(isUnreadMessage);
+      const first =
+        unread.length >= this.#unreadCount
+          ? unread[unread.length - this.#unreadCount]
+          : oldestLoaded
+            ? unread[0]
+            : undefined;
+      if (first) {
+        this.firstEventId = first.event_id;
+        return;
+      }
+      if (!oldestLoaded) return;
+    }
     const marker = items.findIndex((item) => item.content.kind === 'read_marker');
     const read =
       this.#readEventId === null
         ? -1
         : items.findIndex((item) => item.event_id === this.#readEventId);
-    const boundary = marker >= 0 ? marker : read;
+    const boundary = read >= 0 ? read : marker;
     if (boundary < 0 && !oldestLoaded) return;
     const first = items.slice(boundary + 1).find((item) => visibleIds.has(item.event_id));
     if (first) this.firstEventId = first.event_id;

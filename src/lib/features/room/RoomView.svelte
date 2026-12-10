@@ -201,7 +201,10 @@
 
   const bookmarks = useBookmarks();
   const threadSidebar = useThreadSidebar();
-  const threads = new ThreadRoots(core, { lazyPreviews: true });
+  const threads = new ThreadRoots(core, {
+    lazyPreviews: true,
+    unread: (rootId) => timeline.threadUnread[rootId],
+  });
   let linkedThread = $derived(page.url.searchParams.get('thread'));
   let openedLinkedThread: string | null = null;
   let handledLinkedThread: string | null = null;
@@ -232,10 +235,18 @@
   });
 
   let threadEventId = $state<string | null>(null);
+  let threadOpeningRead = $state.raw<ReturnType<ThreadRoots['openingRead']>>();
 
   function openThread(rootEventId: string, targetEventId: string | null = null): void {
     threadEventId = targetEventId;
-    threads.markRootRead(rootEventId);
+    if (panels.threadRootId !== rootEventId) threadOpeningRead = threads.openingRead(rootEventId);
+    let latestReply: (typeof timeline.items)[number] | undefined;
+    for (let index = timeline.items.length - 1; index >= 0 && !latestReply; index -= 1) {
+      const item = timeline.items[index];
+      if (item.thread_root === rootEventId && item.event_id !== rootEventId) latestReply = item;
+    }
+    threads.markRootRead(rootEventId, latestReply);
+
     panels.openThread(rootEventId);
   }
 
@@ -960,6 +971,7 @@
         onRead={readActions.markRead}
         onFullyRead={readActions.setFullyRead}
         hasUnread={resolvedRoom === undefined || roomHasUnread}
+        replyReadLocally={(rootId, reply) => threads.replyReadLocally(rootId, reply)}
         mentionEventIds={unreadMentions.ids}
         onLoadReadMarker={readActions.loadReadMarker}
         onRequestUnread={requestUnread}
@@ -1159,6 +1171,7 @@
         roomId={resolvedRoomId}
         rootEventId={panels.threadRootId}
         focusEventId={threadEventId}
+        openingRead={threadOpeningRead}
         sidePanel={threadInPanel}
         rootMessage={timeline.items.find((item) => item.event_id === panels.threadRootId)}
         {roomName}

@@ -25,7 +25,7 @@ const roomsFixture = vi.hoisted(() => {
       subspaces: [],
       calendars: [],
       invites: [],
-      unread: { unread: 0, notifying: 0, highlight: 0, marked: false },
+      unread: { unread: 0, notifying: 0, highlight: 0, room_mentions: 0, marked: false },
       unread_rooms: [],
       descendants: [],
     }),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TimelineThreadLine from './TimelineThreadLine.svelte';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
   import { page } from '$app/state';
   import { onDestroy, tick, untrack, type Snippet } from 'svelte';
@@ -75,6 +76,7 @@
     personaLookup,
     replyTarget,
     type ReplyDirection,
+    isUnreadMessage,
   } from './timeline-format';
   import { TimelinePagination } from './timeline-pagination.svelte.js';
   import { TimelineFocus } from './timeline-focus.svelte.js';
@@ -112,6 +114,9 @@
     onRead: (eventId: string, fullyRead: boolean) => Promise<void>;
     onFullyRead?: (roomId: string, eventId: string) => void;
     hasUnread?: boolean;
+    /** How many of the latest messages are unread, when the caller counted them. */
+    countedUnread?: number;
+    replyReadLocally?: (rootId: string, reply: TimelineItemView) => boolean;
     /** Unread mentions of the reader in this timeline, oldest first. */
     mentionEventIds?: readonly string[];
     onLoadReadMarker?: () => Promise<string | null>;
@@ -156,6 +161,8 @@
     onRead,
     onFullyRead,
     hasUnread = false,
+    countedUnread = 0,
+    replyReadLocally,
     mentionEventIds = [],
     onLoadReadMarker,
     onRequestUnread,
@@ -224,9 +231,36 @@
     readOnly: () => readOnly,
     threadRootId: () => threadRootId,
     readMarkerBefore: () => unread.firstEventId,
-    followingRead: () => followingRead,
+    followingRead: () =>
+      followingRead ||
+      (timeline.readMarkerEventId !== null &&
+        timeline.items.some((item) => item.event_id === timeline.readMarkerEventId)),
   });
   const eventItems = $derived(rowModel.eventItems);
+  const isInlineReply = (item: TimelineItemView): boolean =>
+    threadRootId === null && !!item.thread_root && item.thread_root !== item.event_id;
+  const mainUnreadItems = $derived(eventItems.filter((item) => !isInlineReply(item)));
+  const unreadInline = $derived.by(() => {
+    const remaining = { ...timeline.threadUnread };
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt from the current timeline
+    const ids = new Set<string>();
+    for (const item of eventItems.slice().reverse()) {
+      if (
+        !isInlineReply(item) ||
+        !item.thread_root ||
+        !item.event_id ||
+        item.is_own ||
+        !isUnreadMessage(item)
+      )
+        continue;
+      const count = remaining[item.thread_root] ?? 0;
+      if (count > 0) {
+        remaining[item.thread_root] = count - 1;
+        if (!replyReadLocally?.(item.thread_root, item)) ids.add(item.event_id);
+      }
+    }
+    return ids;
+  });
   const visibleItems = $derived(rowModel.visibleItems);
   const entries = $derived(rowModel.entries);
   let events = $derived(new TimelineEventIndex(timeline.items, timeline.aggregations));
@@ -330,7 +364,7 @@
     return () => loadRetry.cancel();
   });
   let atLatest = $derived(windowState.pinned && timeline.reachesLatest);
-  let unreadCount = $derived(unread.count(eventItems));
+  let unreadCount = $derived(unread.count(mainUnreadItems));
   let unreadInView = $derived.by(() => {
     const index = entries.findIndex(({ value }) => holdsEvent(value, unread.firstEventId));
     return (
@@ -344,8 +378,10 @@
   $effect(() => {
     const focused = windowActivity.active;
     if (opened && live)
-      untrack(() => unread.trackBackground(eventItems, focused && !windowActivity.recentlyResumed));
-    unread.resolve(timeline.items, oldestUnreadLoaded, eventItems);
+      untrack(() =>
+        unread.trackBackground(mainUnreadItems, focused && !windowActivity.recentlyResumed)
+      );
+    unread.resolve(timeline.items, oldestUnreadLoaded, mainUnreadItems);
     if (!reading || !revealed || !focused) return;
     if (unreadInView) unread.observe(unread.firstEventId);
     else if (atLatest && opened && !jumpingUnread && !unread.background) unread.reachLatest();
@@ -593,8 +629,9 @@
       timeline.items,
       hasUnread,
       onLoadReadMarker,
-      eventItems,
-      timeline.readMarkerEventId
+      mainUnreadItems,
+      timeline.readMarkerEventId,
+      countedUnread
     );
     const landingPending = landingEventId !== null && onRequestUnread !== undefined;
     const remembered =
@@ -612,7 +649,7 @@
     }
     await initializingUnread;
     if (disposed) return;
-    unread.resolve(timeline.items, oldestUnreadLoaded, eventItems);
+    unread.resolve(timeline.items, oldestUnreadLoaded, mainUnreadItems);
     if (focusEventId) {
       const target = focusEventId;
       const entry = entryFor(focusEventId);
@@ -623,11 +660,24 @@
     }
     const landingEntry = () => entryFor(landingEventId);
     const unreadEntry = markerEntry();
+    const inlineEntry = entries.find(
+      ({ value }) => value.item.event_id !== null && unreadInline.has(value.item.event_id)
+    );
     if (!resumeView && !unreadEntry && !landingEntry() && !landingPending) revealed = true;
     filling = true;
     try {
-      if (resumeView && !disposed && (await engine.resume(resumeView))) return;
       const notified = landingEntry();
+      if (
+        !notified &&
+        !landingPending &&
+        !holdAtLatest &&
+        inlineEntry &&
+        (!unreadEntry || entries.indexOf(inlineEntry) < entries.indexOf(unreadEntry))
+      ) {
+        await engine.jumpTo(inlineEntry.key, 'center');
+        return;
+      }
+      if (resumeView && !disposed && (await engine.resume(resumeView))) return;
       const landing = notified ?? (landingPending || holdAtLatest ? undefined : unreadEntry);
       if (landing && !disposed && engine.state.pinned) {
         if (notified) markLanded(landingEventId);
@@ -947,8 +997,7 @@
   });
   async function landOnUnloaded(
     engine: TimelineWindow<RowValue>,
-    target: string,
-    root = false
+    target: string
   ): Promise<boolean> {
     if (!onRequestUnread) return false;
     // The subscription already tried this context and kept its live snapshot.
@@ -965,11 +1014,9 @@
     if (disposed) return true;
     await flushed();
     await engine.update(entries);
-    const threadRoot = entryFor(target)?.value.item.thread_root ?? null;
-    const landing = threadRoot ?? target;
-    const entry = entryFor(landing);
-    if (!entry) return threadRoot !== null && !root && landOnUnloaded(engine, threadRoot, true);
-    markLanded(landing);
+    const entry = entryFor(target);
+    if (!entry) return false;
+    markLanded(target);
     await engine.jumpTo(entry.key, 'center');
     return true;
   }
@@ -1053,7 +1100,8 @@
         hasUnread,
         onLoadReadMarker,
         eventItems,
-        timeline.readMarkerEventId
+        timeline.readMarkerEventId,
+        countedUnread
       );
       if (unread.failed) {
         unreadError = 'jump';
@@ -1434,7 +1482,19 @@
             {#each rows as row (row.key)}
               {@const { item, group, collapsed, groupStart } = row.value}
               <div
-                class={['item', { collapsed, 'group-start': groupStart }]}
+                class={[
+                  'item',
+                  {
+                    collapsed,
+                    'group-start': groupStart,
+                    'thread-line':
+                      threadRootId === null &&
+                      !!item.thread_root &&
+                      item.thread_root !== item.event_id &&
+                      !!callbacks.onOpenThread,
+                    'thread-run-start': row.value.threadRunStart,
+                  },
+                ]}
                 data-event-id={item.event_id ?? undefined}
                 data-item-id={item.id}
                 data-index={row.index}
@@ -1453,6 +1513,17 @@
                     {members}
                     onSenderProfile={callbacks.onSenderProfile}
                     renderItem={timelineItem}
+                  />
+                {:else if threadRootId === null && item.thread_root && item.thread_root !== item.event_id && callbacks.onOpenThread}
+                  <TimelineThreadLine
+                    {item}
+                    rootId={item.thread_root}
+                    rootItem={row.value.threadRootItem}
+                    showHeader={row.value.threadRunStart}
+                    unread={item.event_id !== null && unreadInline.has(item.event_id)}
+                    highlighted={item.event_id !== null &&
+                      item.event_id === (focusEventId ?? landedEventId)}
+                    onOpen={callbacks.onOpenThread}
                   />
                 {:else}
                   {@render timelineItem(item, collapsed, row.value.unreadCount)}
@@ -1749,6 +1820,14 @@
 
   .layout-compact .item {
     padding-top: 0;
+  }
+
+  .item.thread-line {
+    padding-block: 0;
+  }
+
+  .item.thread-line.thread-run-start {
+    padding-top: var(--timeline-row-padding);
   }
 
   .layout-bubble .item {

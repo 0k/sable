@@ -93,7 +93,7 @@ test('an older redacted thread stays hidden through discovery refresh and reopen
   await forum.paginateBackward();
   expect(forum.threads.map((thread) => thread.eventId)).toEqual(['$other']);
 
-  emit({ type: 'threads_changed', room_id: '!forum:example.org' });
+  emit({ type: 'threads_changed', room_id: '!forum:example.org', unread: {} });
   await vi.advanceTimersByTimeAsync(250);
   expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(3);
   expect(forum.threads.map((thread) => thread.eventId)).toEqual(['$other']);

@@ -337,7 +337,7 @@ test('adds an incoming unread DM to the navbar and removes it when read', async 
         sectionView('direct', {
           rooms: [room.room_id],
           unread_rooms: [room.room_id],
-          unread: { unread: 1, notifying: 1, highlight: 0, marked: false },
+          unread: { unread: 1, notifying: 1, highlight: 0, room_mentions: 0, marked: false },
         }),
       ],
       { badges: [badgeView(room.room_id, { unread: 1, notifying: 1 })] }
@@ -436,7 +436,7 @@ test('a muted direct chat marked unread by hand still reaches the navbar', async
         sectionView('direct', {
           rooms: [room.room_id],
           unread_rooms: [room.room_id],
-          unread: { unread: 0, notifying: 0, highlight: 0, marked: true },
+          unread: { unread: 0, notifying: 0, highlight: 0, room_mentions: 0, marked: true },
         }),
       ],
       { badges: [badgeView(room.room_id, { marked: true })] }
@@ -466,7 +466,7 @@ test('a muted room marked unread by hand still marks its section as unread', asy
       sectionView('unspaced', {
         rooms: [room.room_id],
         unread_rooms: [room.room_id],
-        unread: { unread: 0, notifying: 0, highlight: 0, marked: true },
+        unread: { unread: 0, notifying: 0, highlight: 0, room_mentions: 0, marked: true },
       }),
     ])
   );
@@ -478,10 +478,10 @@ test('a muted room marked unread by hand still marks its section as unread', asy
   expect(rooms.querySelector('.unread-badge-dot')).toBeInTheDocument();
 });
 
-test('a section totals its notifying rooms in green', async () => {
+test('a section totals its notifying rooms in a neutral badge', async () => {
   setPreference('showUnreadCounts', true);
   onTestFinished(() => {
-    setPreference('showUnreadCounts', false);
+    setPreference('showUnreadCounts', true);
   });
   const room: RoomListItemView = withCounts({
     ...space('!loud:example.org', 'Loud'),
@@ -497,7 +497,7 @@ test('a section totals its notifying rooms in green', async () => {
       sectionView('unspaced', {
         rooms: [room.room_id],
         unread_rooms: [room.room_id],
-        unread: { unread: 4, notifying: 4, highlight: 0, marked: false },
+        unread: { unread: 4, notifying: 4, highlight: 0, room_mentions: 0, marked: false },
       }),
     ])
   );
@@ -506,9 +506,7 @@ test('a section totals its notifying rooms in green', async () => {
   await tick();
 
   const rooms = screen.getByRole('treeitem', { name: 'nav.unspaced' });
-  expect(within(rooms).getByText('4').closest('.unread-badge')).toHaveClass(
-    'unread-badge-highlight'
-  );
+  expect(within(rooms).getByText('4').closest('.unread-badge')).toHaveClass('unread-badge-neutral');
 });
 
 async function renderDesktopSidebar(): Promise<HTMLElement> {

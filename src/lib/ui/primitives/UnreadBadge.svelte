@@ -40,6 +40,7 @@
     class={[
       'unread-badge',
       `unread-badge-${badge?.mode}`,
+      `unread-badge-${badge?.tone}`,
       badge?.highlight && 'unread-badge-highlight',
       className,
     ]}
@@ -50,15 +51,20 @@
 
 <style>
   :global(.unread-badge) {
-    background: var(--sec-main);
-    color: var(--sec-on-main);
+    background: color-mix(in srgb, var(--bg-on-container) 35%, var(--bg-container));
+    color: var(--bg-on-container);
     flex: none;
     pointer-events: none;
   }
 
-  :global(.unread-badge-highlight) {
-    background: var(--success-main);
-    color: var(--success-on-main);
+  :global(.unread-badge-room) {
+    background: var(--warn-main);
+    color: var(--warn-on-main);
+  }
+
+  :global(.unread-badge-personal) {
+    background: var(--crit-main);
+    color: var(--crit-on-main);
   }
 
   :global(.unread-badge-dot) {

@@ -73,6 +73,7 @@ fn named(room_id: &str, name: &str) -> Row {
 
 fn unread(mut row: Row, unread: u32, highlight: u32) -> Row {
     row.counts = RoomUnreadView {
+        room_mentions: 0,
         unread,
         notifying: unread,
         highlight,
@@ -501,6 +502,7 @@ fn subspaces_nest_one_indent_below_their_parent_after_the_first_level() {
 
 fn counts(unread: u32, notifying: u32, highlight: u32, marked: bool) -> RoomUnreadView {
     RoomUnreadView {
+        room_mentions: 0,
         unread,
         notifying,
         highlight,

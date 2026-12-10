@@ -33,6 +33,18 @@ test('landing below the unread boundary holds receipts until its first message i
   expect(unread.firstEventId).toBe('$first');
 });
 
+test.each(['first', null])(
+  'prefers the corrected boundary to the SDK marker (%s)',
+  async (first) => {
+    const unread = new TimelineUnread();
+    const items = [message('old'), marker(), message('already-read')];
+    if (first) items.push(message(first));
+    await unread.initialize(items, true, undefined, items, '$already-read');
+    expect(unread.firstEventId).toBe(first ? `$${first}` : null);
+    expect(unread.active).toBe(first !== null);
+  }
+);
+
 test('resolves an unloaded boundary after history arrives and skips hidden events', async () => {
   const unread = new TimelineUnread();
   const hidden = withRowFields({
@@ -224,4 +236,26 @@ test('marking unread from a message counts from that message until it is seen', 
   expect(unread.firstEventId).toBe('$chosen');
   unread.observe('$chosen');
   expect(unread.blocking).toBe(false);
+});
+
+test('a counted number of unread messages puts the first one that many from the end', async () => {
+  const unread = new TimelineUnread();
+  // Only the newest messages are loaded at first: the count is enough to
+  // place the line, with no read event to look for.
+  await unread.initialize([message('new1'), message('new2')], true, undefined, undefined, null, 2);
+  expect(unread.firstEventId).toBe('$new1');
+
+  const all = [message('old'), message('mine', true), message('new1'), message('new2')];
+  unread.resolve(all, true);
+  expect(unread.firstEventId).toBe('$new1');
+  expect(unread.count(all)).toBe(2);
+});
+
+test('a counted number waits for that many messages before placing the line', async () => {
+  const unread = new TimelineUnread();
+  await unread.initialize([message('new2')], true, undefined, undefined, null, 2);
+  expect(unread.firstEventId).toBeNull();
+
+  unread.resolve([message('old'), message('new1'), message('new2')], false);
+  expect(unread.firstEventId).toBe('$new1');
 });
