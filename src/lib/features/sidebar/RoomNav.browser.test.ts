@@ -7,7 +7,7 @@ import type { NotificationModeView, RoomListItemView } from '#src/generated/prot
 import { roomNotifications, roomUnread } from '#lib/rooms/unread.js';
 import { expectNoA11yViolations, ICONS_HIDDEN_BY_LAYOUT } from '#lib/test-support/a11y.js';
 import { visit } from '#lib/test-support/app-state.js';
-import { roomView } from '#lib/test-support/room-views.js';
+import { roomView, spaceChild } from '#lib/test-support/room-views.js';
 
 import type { SidebarThread, ThreadSidebar } from './thread-sidebar.svelte.js';
 
@@ -594,4 +594,72 @@ test('an open thread row keeps the colours of an open room row', async () => {
     .poll(() => document.querySelector('.thread-row .room-row[aria-current="page"]'))
     .not.toBeNull();
   expect(rowColours('Topic')).toEqual(openRoom);
+});
+
+/** Two rooms of one name, each in a space of its own. */
+function namesakes(name: string, spaces: [string, string]): RoomListItemView[] {
+  return spaces.flatMap((space, index) => {
+    const roomId = `!room${String(index)}:example.org`;
+    return [
+      room({
+        room_id: `!space${String(index)}:example.org`,
+        name: space,
+        room_kind: 'space',
+        space_children: [spaceChild({ room_id: roomId, via: ['example.org'] })],
+      }),
+      room({ room_id: roomId, name }),
+    ];
+  });
+}
+
+/** The name of the first row that shows a space, with its two parts. */
+async function namesakeRow() {
+  await expect.poll(() => document.querySelector('.room-list .room-space')).not.toBeNull();
+  const space = document.querySelector('.room-list .room-space') as HTMLElement;
+  const name = space.closest('.room-name') as HTMLElement;
+  return { name, label: name.querySelector('bdi') as HTMLElement, space };
+}
+
+test('the space of a namesake follows the room name, smaller and dimmer', async () => {
+  roomsFixture.rooms = namesakes('AI', ['Work', 'Play']);
+  await mountNav({ width: 18 });
+  const { name, label, space } = await namesakeRow();
+
+  expect(name.textContent).toBe('AI\u00a0Work');
+  expect(space.getBoundingClientRect().left).toBeGreaterThan(label.getBoundingClientRect().right);
+  expect(space.getBoundingClientRect().bottom).toBeGreaterThan(label.getBoundingClientRect().top);
+  expect(space.getBoundingClientRect().top).toBeLessThan(label.getBoundingClientRect().bottom);
+  expect(Number.parseFloat(getComputedStyle(space).fontSize)).toBeLessThan(
+    Number.parseFloat(getComputedStyle(label).fontSize)
+  );
+  expect(Number(getComputedStyle(space).opacity)).toBeLessThan(1);
+});
+
+test('a row too narrow cuts the space of a namesake, and the room name only after it', async () => {
+  roomsFixture.rooms = namesakes('AI', ['A space with a name long enough to be cut', 'Play']);
+  const narrow = await mountNav({ width: 12 });
+  const cutSpace = await namesakeRow();
+
+  expect(getComputedStyle(cutSpace.name).textOverflow).toBe('ellipsis');
+  expect(cutSpace.label.getBoundingClientRect().right).toBeLessThanOrEqual(
+    cutSpace.name.getBoundingClientRect().right
+  );
+  expect(cutSpace.space.getBoundingClientRect().right).toBeGreaterThan(
+    cutSpace.name.getBoundingClientRect().right
+  );
+  await narrow.unmount();
+
+  roomsFixture.rooms = namesakes('A room with a name long enough to be cut', ['Work', 'Play']);
+  await mountNav({ width: 12 });
+  const cutName = await namesakeRow();
+
+  expect(cutName.label.getBoundingClientRect().left).toBe(
+    cutName.name.getBoundingClientRect().left
+  );
+  expect(cutName.label.getBoundingClientRect().right).toBeGreaterThan(
+    cutName.name.getBoundingClientRect().right
+  );
+  expect(cutName.space.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    cutName.name.getBoundingClientRect().right
+  );
 });
