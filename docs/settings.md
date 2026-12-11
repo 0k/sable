@@ -111,6 +111,8 @@ level that hides its page would put the advanced settings out of reach.
 - `messagePreviews` (Message previews): One of `off`, `direct`, `rooms`, `all`. Default `off`.
 - `subspaceHierarchyLimit` (Subspace nesting depth): One of `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`, `10`. Default `3`.
 - `showHome` (Show Home with all rooms): `true` or `false`. Default `false`.
+- `showUnspaced` (Show Rooms outside spaces): `true` or `false`. Default `true`.
+- `showDirect` (Show Direct messages): `true` or `false`. Default `true`.
 - `restoreLastRoom` (Restore last viewed room): `true` or `false`. Default `true`.
 - `showUnreadCounts` (Show counts on quiet rooms): `true` or `false`. Default `true`.
 - `badgeCountDMsOnly` (Show counts on quiet direct messages): `true` or `false`. Default `true`.

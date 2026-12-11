@@ -5,7 +5,10 @@
     "underlineLinks": false,
     "colorNames": false,
     "pauseAnimationsWhenInactive": true,
-    "showHome": true
+    "showHome": true,
+    "showUnspaced": false,
+    "showDirect": false,
+    "notificationContent": true
   },
   "settingsLocked": {},
   "settingsLevels": {

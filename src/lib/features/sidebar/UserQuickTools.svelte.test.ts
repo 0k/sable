@@ -32,6 +32,8 @@ beforeEach(() => {
 afterEach(() => {
   paletteState.open = false;
   preferences.showHome = false;
+  preferences.showUnspaced = true;
+  preferences.showDirect = true;
   resetNavigation();
 });
 
@@ -107,6 +109,24 @@ test('the mobile conversations tab opens Home when all rooms are shown in the si
     '0'
   );
 });
+
+test.each([
+  { showHome: true, href: '/home' },
+  { showHome: false, href: '/direct' },
+])(
+  'with the two other rail entries off and Home shown: $showHome, the mobile conversations tab opens $href',
+  ({ showHome, href }) => {
+    preferences.showHome = showHome;
+    preferences.showUnspaced = false;
+    preferences.showDirect = false;
+    visit(href);
+    setup();
+
+    const messages = screen.getByRole('link', { name: 'nav.messages' });
+    expect(messages).toHaveAttribute('href', href);
+    expect(messages).toHaveAttribute('aria-current', 'page');
+  }
+);
 
 test.each(['/rooms', '/direct', '/space/!alpha:example.test'])(
   'the mobile messages tab stays current on the %s room list',

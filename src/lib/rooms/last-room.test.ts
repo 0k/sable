@@ -1,10 +1,17 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 
 import type { RoomListItemView } from '#src/generated/protocol';
 
+import { preferences } from '#lib/settings/preferences.svelte.js';
 import { roomView } from '#lib/test-support/room-views.js';
 
 import { HOME_SECTION, restoredRoomPath } from './last-room';
+
+afterEach(() => {
+  preferences.showHome = false;
+  preferences.showUnspaced = true;
+  preferences.showDirect = true;
+});
 
 function room(roomId: string, overrides: Partial<RoomListItemView> = {}): RoomListItemView {
   return roomView({
@@ -98,6 +105,25 @@ test('restores the space a room was opened from', () => {
 
 test('falls back when the stored space no longer contains the room', () => {
   expect(restoredRoomPath(rooms, '!room:example.org', other.room_id, true, spaceRooms)).toBe(
+    '/space/!space%3Aexample.org/!room%3Aexample.org'
+  );
+});
+
+test('restores in Home a room whose own rail entry is hidden', () => {
+  const dm = room('!dm:example.org', { is_direct: true });
+  const plain = room('!plain:example.org');
+  const listed = [...rooms, dm, plain];
+  preferences.showHome = true;
+  preferences.showUnspaced = false;
+  preferences.showDirect = false;
+
+  expect(restoredRoomPath(listed, dm.room_id, null, true, spaceRooms)).toBe(
+    '/home/!dm%3Aexample.org'
+  );
+  expect(restoredRoomPath(listed, plain.room_id, null, true, spaceRooms)).toBe(
+    '/home/!plain%3Aexample.org'
+  );
+  expect(restoredRoomPath(listed, '!room:example.org', null, true, spaceRooms)).toBe(
     '/space/!space%3Aexample.org/!room%3Aexample.org'
   );
 });

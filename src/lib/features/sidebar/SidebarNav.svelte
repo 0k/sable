@@ -10,7 +10,7 @@
   import { useCoreClient } from '#lib/core/context.js';
   import ActiveCallBar from '#lib/features/call/ActiveCallBar.svelte';
   import { useCallSession } from '#lib/features/call/call-session.svelte.js';
-  import { roomSectionPath } from '#lib/rooms/permalink.js';
+  import { roomSectionPath, unspacedListPath } from '#lib/rooms/permalink.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { addUnread, spacesContaining } from '#lib/rooms/spaces.js';
   import { hasUnread, NO_UNREAD } from '#lib/rooms/unread.js';
@@ -62,9 +62,7 @@
   const roomList = useRoomList();
   const call = useCallSession();
   let pathname = $state(
-    page.url.pathname === resolve('/(app)/create-room')
-      ? resolve('/(app)/rooms')
-      : page.url.pathname
+    page.url.pathname === resolve('/(app)/create-room') ? unspacedListPath() : page.url.pathname
   );
   let spaceId = $state(page.params.spaceId);
   let roomId = $state(page.params.roomId);

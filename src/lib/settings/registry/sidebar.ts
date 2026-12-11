@@ -4,6 +4,7 @@ import ChatTextIcon from 'phosphor-svelte/lib/ChatTextIcon';
 import ChatsCircleIcon from 'phosphor-svelte/lib/ChatsCircleIcon';
 import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import DotIcon from 'phosphor-svelte/lib/DotIcon';
+import HashIcon from 'phosphor-svelte/lib/HashIcon';
 import HouseIcon from 'phosphor-svelte/lib/HouseIcon';
 import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
 import MegaphoneIcon from 'phosphor-svelte/lib/MegaphoneIcon';
@@ -33,6 +34,24 @@ export const sidebarCategory: SettingsCategory = {
       icon: HouseIcon,
       name: 'settings.showHome',
       type: 'boolean',
+    },
+    {
+      key: 'showUnspaced',
+      section: 'sidebar',
+      icon: HashIcon,
+      name: 'settings.showUnspaced',
+      description: 'settings.showUnspacedHint',
+      type: 'boolean',
+      gatedBy: 'showHome',
+    },
+    {
+      key: 'showDirect',
+      section: 'sidebar',
+      icon: UsersIcon,
+      name: 'settings.showDirect',
+      description: 'settings.showDirectHint',
+      type: 'boolean',
+      gatedBy: 'showHome',
     },
     {
       key: 'restoreLastRoom',

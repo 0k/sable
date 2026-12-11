@@ -765,6 +765,18 @@ describe('the settings policy of our builds', () => {
     expect(DEFAULTS.colorNames).toBe(true);
     expect(readPolicy(POLICY)).toMatchObject({ settingsDefaults: { colorNames: false } });
   });
+
+  it('keeps Home alone above the spaces, where the code shows the two other entries without it', () => {
+    expect(DEFAULTS).toMatchObject({ showHome: false, showUnspaced: true, showDirect: true });
+    expect(readPolicy(POLICY)).toMatchObject({
+      settingsDefaults: { showHome: true, showUnspaced: false, showDirect: false },
+    });
+  });
+
+  it('shows what a message says in its notification, which the code leaves out', () => {
+    expect(DEFAULTS.notificationContent).toBe(false);
+    expect(readPolicy(POLICY)).toMatchObject({ settingsDefaults: { notificationContent: true } });
+  });
 });
 
 /** `packaging/0k/list-settings.mjs` runs this to print a review. */

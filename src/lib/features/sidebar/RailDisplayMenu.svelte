@@ -21,8 +21,11 @@
     { key: 'badgeCountDMsOnly', label: 'settings.badgeCountDMsOnly' },
     { key: 'showPingCounts', label: 'settings.showPingCounts' },
   ] as const;
+  /** `needs` names the setting a toggle does nothing without. */
   const viewToggles = [
     { key: 'showHome', label: 'settings.showHome' },
+    { key: 'showUnspaced', label: 'settings.showUnspaced', needs: 'showHome' },
+    { key: 'showDirect', label: 'settings.showDirect', needs: 'showHome' },
     { key: 'uniformIcons', label: 'settings.uniformIcons' },
   ] as const;
 </script>
@@ -45,15 +48,18 @@
 
   {#each viewToggles as toggle (toggle.key)}
     {@const on = preferences[toggle.key]}
-    <ActionMenuCheckItem
+    <ActionMenuItem
       kind="checkbox"
       closeOnSelect={false}
       checked={on}
-      label={i18n.t(toggle.label)}
+      disabled={'needs' in toggle && !preferences[toggle.needs]}
       onSelect={() => {
         setPreference(toggle.key, !on);
       }}
-    />
+    >
+      <span class="menu-check" aria-hidden="true">{on ? '✓' : ''}</span>
+      <span>{i18n.t(toggle.label)}</span>
+    </ActionMenuItem>
   {/each}
 
   {#if onCollapseFolders}
