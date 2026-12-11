@@ -53,6 +53,9 @@ manifest unchanged. Nightly pruning preserves releases referenced by those manif
 The main process uses `electron-updater` with the feed for the channel chosen in
 Settings → About. Stable macOS releases are signed and notarized, so they can install updates. Nightlies built without the signing secrets are unsigned and cannot.
 Pass `-c.extraMetadata.autoUpdate=false` to disable it.
+A build distributed by others names its own feed with `-c.extraMetadata.updateFeed=https://…/`
+(a directory URL holding its `latest-linux.yml`, `latest-mac.yml` or `latest.yml`), used for
+installing updates and for the update notice of deb and rpm installs.
 
 ## Proxy
 

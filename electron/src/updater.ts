@@ -28,9 +28,19 @@ const FEEDS = {
 const builtChannel = app.getVersion().includes('-nightly.') ? 'nightly' : 'stable';
 const feedChannel = builtChannel === 'stable' ? 'latest' : 'nightly';
 
-const { autoUpdate } = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
+// A build distributed by others names its own feed, so that it never offers Sable's releases.
+const { autoUpdate, updateFeed } = JSON.parse(
+  readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')
+) as {
   autoUpdate?: boolean;
+  updateFeed?: string;
 };
+if (updateFeed !== undefined && !/^https:\/\/.+\/$/.test(updateFeed)) {
+  throw new Error(
+    `updateFeed must be an https URL ending with '/', not ${JSON.stringify(updateFeed)}`
+  );
+}
+const feed = updateFeed ?? FEEDS[builtChannel];
 
 export function supportsAutoUpdate(): boolean {
   return (
@@ -52,7 +62,7 @@ export function registerUpdater(
   if (enabled) {
     autoUpdater.setFeedURL({
       provider: 'generic',
-      url: FEEDS[builtChannel],
+      url: feed,
       channel: feedChannel,
       // Forgejo serves multipart byteranges too slowly.
       useMultipleRangeRequest: false,
@@ -80,8 +90,8 @@ export function registerUpdater(
   ipcMain.handle('sable-update-latest-version', async (event) => {
     if (enabled || !app.isPackaged || !flatpakUpdate || distribution) return null;
     if (!isAppFrame(event.senderFrame)) return null;
-    const feed = `${FEEDS[builtChannel]}${feedChannel}-linux.yml`;
-    const response = await fetch(feed, { cache: 'no-store' });
+    const manifest = `${feed}${feedChannel}-linux.yml`;
+    const response = await fetch(manifest, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Update feed request failed: ${String(response.status)}`);
     return /^version:\s*(\S+)$/m.exec(await response.text())?.[1] ?? null;
   });
