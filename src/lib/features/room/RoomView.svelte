@@ -235,7 +235,10 @@
     const target = resolvedRoomId;
     const activity = threads.activity;
     if (threads.activeRoomId !== target) return;
+    // Until the room's threads are listed, the sidebar keeps what the core counts.
+    if (threads.items.length === 0) return;
     untrack(() => threadSidebar?.publishUnread(target, activity));
+    return () => threadSidebar?.releaseUnread(target);
   });
 
   let threadEventId = $state<string | null>(null);
