@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { commands, page, userEvent } from 'vitest/browser';
+import { tick } from 'svelte';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { commands } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -33,10 +34,12 @@ test('a badge already unread when its row renders appears without animating', as
 });
 
 test('a badge that turns unread on a shown row scales in', async () => {
-  await render(UnreadBadgeHarness);
-  await userEvent.click(page.getByRole('button', { name: 'Receive' }));
+  const screen = await render(UnreadBadgeHarness);
+  // Pressed from inside the page: the badge scales in for 150 ms, less than the answer to a
+  // click made through the test server can take on a busy machine.
+  const receive = screen.getByRole('button', { name: 'Receive' }).element();
+  receive.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  await tick();
 
-  await vi.waitFor(() => {
-    expect(animations()).toHaveLength(1);
-  });
+  expect(animations()).toHaveLength(1);
 });

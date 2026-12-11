@@ -325,16 +325,17 @@ test('mobile: switching shows progress and a failed switch can be retried', asyn
   await page.viewport(412, 915);
   const { screen } = await mount(profileWith({}));
   let failing = true;
+  let fail = (): void => {};
   const switchAccount = vi.fn(
     () =>
       new Promise<void>((resolve, reject) => {
-        setTimeout(
-          () => {
-            if (failing) reject(new Error('no'));
-            else resolve();
-          },
-          failing ? 300 : 0
-        );
+        // The failing switch stays pending until the test has seen its progress: on a busy
+        // machine the answer to the click can take longer than any fixed delay.
+        if (failing) {
+          fail = () => {
+            reject(new Error('no'));
+          };
+        } else resolve();
       })
   );
   Object.assign(core, { switchAccount });
@@ -348,6 +349,7 @@ test('mobile: switching shows progress and a failed switch can be retried', asyn
   await expect.element(account).toHaveAttribute('aria-busy', 'true');
   await expect.element(account.getByText('Switching…', { exact: true })).toBeVisible();
   await expect.element(account).toBeDisabled();
+  fail();
   await expect
 
     .poll(() => document.querySelector('.account-list [role="alert"]')?.textContent.trim())

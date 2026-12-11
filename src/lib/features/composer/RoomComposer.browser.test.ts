@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -337,10 +337,27 @@ test('formatting uses the footer space', async () => {
 
   await commands.emulateReducedMotion('no-preference');
   setPreference('reducedMotion', false);
+  // The toolbar slides shut in 150 ms, less than the answer to a click can take on a busy
+  // machine: it is held still as it starts to close, measured, then let go.
+  const slide = document.querySelector('.composer-formatting');
+  if (!slide) throw new Error('.composer-formatting is not rendered');
+  let held: Animation[] = [];
+  slide.addEventListener(
+    'outrostart',
+    () => {
+      queueMicrotask(() => {
+        held = slide.getAnimations();
+        for (const animation of held) animation.pause();
+      });
+    },
+    { once: true }
+  );
   await userEvent.click(screen.getByRole('button', { name: 'Formatting', exact: true }));
+  await expect.poll(() => held.length).toBeGreaterThan(0);
   const closing = boxOf('.formatting');
   expect(closing.y).toBeGreaterThanOrEqual(field.y + field.height);
   expect(closing.x).toBe(formatting.x);
+  for (const animation of held) animation.play();
   await expect.poll(() => document.querySelector('.formatting')).toBeNull();
 });
 
@@ -409,6 +426,15 @@ async function measure(editable: HTMLElement) {
   };
 }
 
+/**
+ * Changes the focused editor by one character from inside the page, with the input events of a
+ * typed character or of Backspace. A key pressed through the test server costs round trips, and
+ * a busy machine stretches a few hundred of them past the time a test may take.
+ */
+function edit(command: 'insertText' | 'delete', text?: string): void {
+  if (!document.execCommand(command, false, text)) throw new Error(`${command} was refused`);
+}
+
 test('short composer gives text a full row on narrow screens', async () => {
   await page.viewport(320, 800);
   const { composer, editor } = await mount(true, { composerForm: 'short' });
@@ -467,7 +493,9 @@ for (const [richText, form] of [
   [true, 'tall'],
   [true, 'short'],
 ] as const) {
-  test(`composer keeps controls below the text in ${richText ? 'rich' : 'plain'} ${form} mode`, async () => {
+  test(`composer keeps controls below the text in ${richText ? 'rich' : 'plain'} ${form} mode`, async ({
+    signal,
+  }) => {
     await page.viewport(1900, 900);
     const { composer, editor } = await mount(richText, { composerForm: form });
     await document.fonts.ready;
@@ -478,22 +506,26 @@ for (const [richText, form] of [
     const text =
       "yo why'd you close my #617? is there an unpublished solution or did you not like my repro steps? it's a real issue i had to use my phone to sync the theme to the";
     const start = 125;
-    await userEvent.click(composer);
-    await userEvent.keyboard(literal(text.slice(0, start)));
+    await userEvent.fill(composer, text.slice(0, start));
     let wrapped = false;
     for (const char of text.slice(start)) {
-      await userEvent.keyboard(literal(char));
+      // A test that ran out of time is not stopped: it would go on editing the next test's text.
+      signal.throwIfAborted();
+      edit('insertText', char);
       const layout = await measure(editor());
       expect(layout.controlsTop).toBeGreaterThanOrEqual(layout.editorBottom);
       wrapped ||= layout.lines > 1;
     }
     expect(wrapped).toBe(true);
+    expect(editor().textContent).toBe(text);
 
     for (let index = start; index < text.length; index += 1) {
-      await userEvent.keyboard('{Backspace}');
+      signal.throwIfAborted();
+      edit('delete');
       const layout = await measure(editor());
       expect(layout.controlsTop).toBeGreaterThanOrEqual(layout.editorBottom);
     }
+    expect(editor().textContent).toBe(text.slice(0, start));
   });
 }
 
@@ -735,7 +767,24 @@ test.for([true, false])(
   }
 );
 
+/**
+ * Keeps undo notices up until the test runs their action. They leave by themselves after eight
+ * seconds, which a few steps can outlast on a busy machine.
+ */
+function holdUndoNotices(): void {
+  const undoable = toasts.undoable.bind(toasts);
+  const held = vi.spyOn(toasts, 'undoable').mockImplementation((message, options) => {
+    const id = undoable(message, options);
+    toasts.hold(id);
+    return id;
+  });
+  onTestFinished(() => {
+    held.mockRestore();
+  });
+}
+
 test('an MSC reference is offered once typed past, Tab links it and Enter sends', async () => {
+  holdUndoNotices();
   const { composer, sent, editor } = await mount(true);
   setPreference('linkMscReferences', 'ask');
   const once = page.getByRole('option').first();
@@ -779,6 +828,7 @@ test('an MSC reference is offered once typed past, Tab links it and Enter sends'
 });
 
 test('choosing never stops offering MSC links without linking the reference', async () => {
+  holdUndoNotices();
   const { composer, sent } = await mount(true);
   setPreference('linkMscReferences', 'ask');
   const once = page.getByRole('option').first();

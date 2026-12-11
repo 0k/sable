@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -52,6 +52,18 @@ test('both fullscreen controls resize native video', async () => {
   const slot = tile?.querySelector<HTMLElement>('.video');
   const top = stage?.querySelector<HTMLElement>('.top');
   if (!stage || !tile || !slot || !top) throw new Error('call not rendered');
+  // A settled call hides its controls after 3.5 s without pointer movement. Someone about to
+  // click keeps the pointer moving; a run slowed down between two steps does not, and would
+  // wait for a button that is no longer shown until the test runs out of time.
+  const restless = new MutationObserver(() => {
+    if (stage.classList.contains('resting')) {
+      stage.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    }
+  });
+  restless.observe(stage, { attributeFilter: ['class'] });
+  onTestFinished(() => {
+    restless.disconnect();
+  });
 
   for (const [surface, controls] of [
     [stage, top],
