@@ -31,6 +31,7 @@
   import { cursorAnchor, type CursorAnchor } from '#lib/ui/cursor-anchor.js';
   import { longPress, mouseContextMenu } from '#lib/ui/long-press.svelte.js';
   import { isDeclining } from '#lib/rooms/invites.svelte.js';
+  import { useNamesakeSpaces } from '#lib/rooms/namesakes.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { usePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { hasUnread, NO_UNREAD } from '#lib/rooms/unread.js';
@@ -224,6 +225,7 @@
     });
   }
   const roomList = useRoomList();
+  const namesakeSpaces = useNamesakeSpaces();
   const threadSidebar = useThreadSidebar();
   let linkedThread = $derived(page.url.searchParams.get('thread'));
   const core = useCoreClient();
@@ -397,6 +399,14 @@
       closed: sectionClosed,
       keep: stillShownRow,
     })
+  );
+
+  function treeRooms(nodes: readonly (SpaceTreeRoom | SpaceTreeSpace)[]): RoomListItemView[] {
+    return nodes.flatMap((node) => (node.kind === 'room' ? [node.room] : treeRooms(node.children)));
+  }
+
+  let spaceNames = $derived(
+    namesakeSpaces([...sectionRooms.flatMap((row) => row.room ?? []), ...treeRooms(subspaces)])
   );
   const rowWindow = new VirtualWindow(() => ({
     count: roomsClosed ? 0 : rooms.length,
@@ -720,7 +730,7 @@
             </span>
           {/if}
           {#if !collapsed}
-            <RoomRowText {name} {room} {preview} {peerStatus} />
+            <RoomRowText {name} space={spaceNames.get(item.roomId)} {room} {preview} {peerStatus} />
           {/if}
           {#if room && live > 0 && (!collapsed || voicePlacement === 'inline')}
             <RoomVoiceLive
