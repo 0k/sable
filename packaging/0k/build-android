@@ -4,9 +4,7 @@
 ## Usage: packaging/0k/build-android VERSION OUTDIR
 ##
 ## VERSION is the release version, e.g. 26.12.1-0k.6.  The web assets are
-## built without Sentry, packaging/0k/settings-policy.json then
-## packaging/0k/config.json are laid over the build's config.json, and the
-## APKs are signed with the key named in
+## those of lib.sh's build_web, and the APKs are signed with the key named in
 ## src-tauri/gen/android/keystore.properties (keyAlias, password, storeFile).
 ## Needs what scripts/build/android.mjs needs (pnpm, Rust, an Android SDK
 ## with the pinned NDK in ANDROID_HOME, a JDK).
@@ -36,14 +34,10 @@ web=$(mktemp -d -t sable-0k-web.XXXXXX)
 trap 'rm -rf "$web"' EXIT
 
 cd "$src"
-export VITE_APP_VERSION="$version" SABLE_BUILD_FLAVOR=stable SABLE_FOSS=1
-node scripts/build/build-wasm.mjs --release
-node_modules/.bin/vite build
+# shellcheck source=packaging/0k/lib.sh
+. "$here/lib.sh"
+build_web "$version"
 cp -a dist/. "$web/"
-
-## The settings policy every build of this branch carries, then the values
-## of this build.
-node "$here/apply-settings-policy.mjs" "$web/config.json" "$here/config.json"
 
 stamp="$web/config.json"
 SABLE_ANDROID_APPLICATION_ID=org.kalysto.sable SABLE_ANDROID_APP_NAME="Sable 0k" \
@@ -59,5 +53,5 @@ for pair in arm64:arm64-v8a arm:armeabi-v7a x86_64:x86_64 x86:x86; do
     [ "$built" -nt "$stamp" ] || die "no fresh APK at '$built'."
     cp "$built" "$out/sable-0k-$version-${pair#*:}.apk"
 done
-(cd "$out" && sha256sum sable-0k-"$version"-*.apk > SHA256SUMS)
+write_checksums "$version" "$out"
 echo "APKs in '$out'."
