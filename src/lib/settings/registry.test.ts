@@ -131,3 +131,37 @@ describe('notification settings', () => {
     expect(gates.get('systemNotifications')).toBeNull();
   });
 });
+
+describe('the settings of the rail entries above the spaces', () => {
+  it('list the two other entries after Home, which they need', async () => {
+    const { settingsCategories } = await import('./registry');
+    const sidebar = settingsCategories.find((category) => category.id === 'sidebar');
+    const rows = (sidebar?.items ?? [])
+      .slice(0, 4)
+      .map((item) => [item.key, item.section, item.type, item.gatedBy ?? null]);
+
+    expect(rows).toEqual([
+      ['showHome', 'sidebar', 'boolean', null],
+      ['showUnspaced', 'sidebar', 'boolean', 'showHome'],
+      ['showDirect', 'sidebar', 'boolean', 'showHome'],
+      ['restoreLastRoom', 'sidebar', 'boolean', null],
+    ]);
+  });
+
+  it('show both entries unless told otherwise, and are kept where the one of Home is', async () => {
+    const { DEFAULTS, preferenceSpecs } = await import('./definitions');
+    const kept = (key: string) => {
+      const {
+        key: _key,
+        default: _default,
+        ...scope
+      } = preferenceSpecs().find((spec) => spec.key === key) ?? {};
+      return scope;
+    };
+
+    expect(DEFAULTS).toMatchObject({ showUnspaced: true, showDirect: true });
+    expect(kept('showHome')).toEqual({ type: 'boolean', account: true });
+    expect(kept('showUnspaced')).toEqual(kept('showHome'));
+    expect(kept('showDirect')).toEqual(kept('showHome'));
+  });
+});

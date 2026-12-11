@@ -13,6 +13,7 @@
   import { goToPage, isRoomSwitch } from '#lib/features/room/room-navigation.js';
   import { DOUBLE_TAP_MS } from '#lib/ui/double-tap.js';
   import { isBridgedSpace } from '#lib/rooms/bridged-spaces.svelte.js';
+  import { railEntryHidden } from '#lib/rooms/permalink.js';
   import { findRoomByPathId, roomPathParam, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { addUnread } from '#lib/rooms/spaces.js';
   import type { UnreadCount } from '#lib/rooms/unread.js';
@@ -177,7 +178,7 @@
   let dragged = $state<LayoutRef | null>(null);
   let dropState = $state<DropState<LayoutRef> | null>(null);
 
-  let items = $derived<readonly RailItem[]>([
+  let allItems = $derived<readonly RailItem[]>([
     ...(preferences.showHome
       ? [
           {
@@ -188,7 +189,6 @@
             label: 'nav.home',
             unread: homeUnread,
             section: 'home',
-            badge: false,
           } satisfies RailItem,
         ]
       : []),
@@ -222,6 +222,13 @@
       section: 'direct',
     },
   ]);
+  /** Home lists the rooms of the two entries after it, so each can be taken off the rail. */
+  let items = $derived(
+    allItems.filter(
+      (item) =>
+        (item.section !== 'unspaced' && item.section !== 'direct') || !railEntryHidden(item.section)
+    )
+  );
 
   let spacesById = $derived(new Map(spaces.map((space) => [space.room_id, space])));
   let entries = $derived(
@@ -233,7 +240,8 @@
   let directItems = $derived<RailItem[]>(
     directRooms.map((room) => {
       const name = spaceName(room.name, room.room_id);
-      const href = resolve('/(app)/direct/[roomId]', {
+      const route = railEntryHidden('direct') ? '/(app)/home/[roomId]' : '/(app)/direct/[roomId]';
+      const href = resolve(route, {
         roomId: roomPathParam(room, roomList.rooms),
       });
 

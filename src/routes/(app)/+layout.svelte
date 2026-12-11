@@ -19,7 +19,7 @@
     RoomList,
     roomListOptions,
   } from '#lib/rooms/room-list.svelte.js';
-  import { roomSectionPath } from '#lib/rooms/permalink.js';
+  import { roomSectionPath, unspacedListPath } from '#lib/rooms/permalink.js';
   import { HOME_SECTION, rememberLastRoom, restoredRoomPath } from '#lib/rooms/last-room.js';
   import { provideSpaceSidebar, SpaceSidebar } from '#lib/spaces/sidebar-layout.svelte.js';
   import { OpenRoomSearch, provideOpenRoomSearch } from '#lib/features/room/room-panels.svelte.js';
@@ -600,8 +600,9 @@
   $effect(() =>
     installAndroidBack({
       pathname: () => page.url.pathname,
-      homePath: resolve('/(app)/rooms'),
-      goHome: () => void goto(resolve('/(app)/rooms'), { replace: true }),
+      homePath: unspacedListPath(),
+      // eslint-disable-next-line svelte/no-navigation-without-resolve -- unspacedListPath() resolves the route itself
+      goHome: () => void goto(unspacedListPath(), { replace: true }),
       goUp: revealRoomListOnBack,
       staysOpen: () => callSession.active,
     })

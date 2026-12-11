@@ -12,6 +12,8 @@
       "streamerMuteSounds",
       "appLock",
       "appLockGrace",
+      "showUnspaced",
+      "showDirect",
       "confirmExternalLinks"
     ],
     "changed": []
