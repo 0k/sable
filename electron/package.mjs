@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { packageOptions } from './package-options.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const version =
@@ -10,17 +11,10 @@ const version =
 const builder = createRequire(import.meta.url).resolve('electron-builder/cli.js');
 
 const args = process.argv.slice(2);
-const sandboxed = args.includes('--sandboxed');
-if (sandboxed && process.platform !== 'darwin') {
+if (args.includes('--sandboxed') && process.platform !== 'darwin') {
   throw new Error('The sandboxed build requires macOS.');
 }
-const stable = process.env.SABLE_BUILD_FLAVOR === 'stable';
-let config = stable ? 'electron-builder.stable.yml' : 'electron-builder.nightly.yml';
-let identifier = stable ? 'moe.sable.client' : 'moe.sable.next.nightly';
-if (sandboxed) {
-  config = 'electron-builder.sandboxed.yml';
-  identifier = 'moe.sable.client.sandboxed';
-}
+const { config, identifier, builderArgs } = packageOptions(args, process.env);
 const env = { ...process.env, VITE_APP_VERSION: version, SABLE_IDENTIFIER: identifier };
 
 execFileSync(process.execPath, [join(here, 'build.mjs'), '--release'], { stdio: 'inherit', env });
@@ -38,7 +32,7 @@ execFileSync(
     `-c.extraMetadata.version=${version}`,
     '--config',
     config,
-    ...args.filter((arg) => arg !== '--sandboxed'),
+    ...builderArgs,
   ],
   { cwd: here, stdio: 'inherit' }
 );

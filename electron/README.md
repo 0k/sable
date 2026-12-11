@@ -21,6 +21,9 @@ extending `electron-builder.yml`, from `SABLE_BUILD_FLAVOR`: only `stable` build
 package. Stable builds keep the Tauri identity (`moe.sable.client`) and its data directory;
 nightlies keep the Tauri nightly identity (`moe.sable.next.nightly`) and install alongside
 stable as `Sable Nightly`.
+A build distributed by others passes `--config FILE --identifier ID` to `package.mjs` instead:
+its own electron-builder config (with its own `appId`, `productName`, executable and package
+names, so that it installs beside Sable) and its own data directory identifier.
 On first launch the app copies the Tauri app's permission grants, telemetry consent and
 smooth-scrolling choice (`src/tauri-import.ts`).
 
