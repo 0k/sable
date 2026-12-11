@@ -9,6 +9,7 @@
 
   import { useCoreClient } from '#lib/core/context.js';
   import { i18n } from '#lib/i18n.js';
+  import { useNamesakeSpaces } from '#lib/rooms/namesakes.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import AppPageShell from '#lib/ui/primitives/AppPageShell.svelte';
@@ -56,6 +57,7 @@
   let { panel = false, initialQuery = '' }: Props = $props();
   const core = useCoreClient();
   const roomList = useRoomList();
+  const namesakeSpaces = useNamesakeSpaces();
   const senders = new SenderDirectory(core);
 
   let rooms = $derived(searchRooms(roomList.rooms));
@@ -167,6 +169,15 @@
 
   let countLabel = $derived(
     i18n.t(search.exhausted ? 'search.count' : 'search.countMore', { count: search.hits.length })
+  );
+
+  let spaceNames = $derived(
+    namesakeSpaces(
+      search.groups.map((group) => ({
+        room_id: group.roomId,
+        display_name: roomList.labelFor(group.roomId),
+      }))
+    )
   );
 
   let showCoverage = $derived(coverage !== '' && core.searchCoverage?.state !== 'complete');
@@ -673,10 +684,13 @@
         {#each search.groups as group (group.key)}
           {@const room = roomList.byId(group.roomId)}
           {@const label = roomList.labelFor(group.roomId)}
+          {@const space = spaceNames.get(group.roomId)}
           <section class="group">
             <h2 class={{ 'screen-reader-only': panel && search.groups.length === 1 }}>
               <Avatar id={group.roomId} src={room?.avatar_url ?? null} name={label} size="small" />
-              <span class="group-name">{label}</span>
+              <span class="group-name"
+                >{label}{#if space}&nbsp;<bdi class="room-space">{space}</bdi>{/if}</span
+              >
               <span class="group-count">{group.hits.length}</span>
             </h2>
             <ul class="hit-list">
@@ -866,6 +880,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .room-space {
+    font-weight: var(--font-weight-normal);
+    margin-inline-start: var(--space-050);
+    opacity: var(--opacity-p300);
   }
 
   .group-count {

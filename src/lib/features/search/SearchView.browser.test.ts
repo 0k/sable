@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -9,7 +9,7 @@ import type {
   SearchHitView,
 } from '#src/generated/protocol';
 
-import { roomView } from '#lib/test-support/room-views.js';
+import { roomView, spaceChild } from '#lib/test-support/room-views.js';
 import { reactiveToggle } from '#lib/test-support/toggle.svelte.js';
 
 const core = vi.hoisted((): Record<string, unknown> => ({}));
@@ -512,4 +512,45 @@ test('Enter accepts a shown suggestion after the arrowed one drops out of the li
 
   await userEvent.keyboard('{Enter}');
   await expect.element(chips).toHaveTextContent('in: General');
+});
+
+test('results from rooms that share a name show the space of each after it, dimmer', async () => {
+  const added = ['work', 'play'].flatMap((place) => [
+    room({
+      room_id: `!${place}:example.org`,
+      name: place,
+      room_kind: 'space',
+      space_children: [spaceChild({ room_id: `!ai-${place}:example.org`, via: ['example.org'] })],
+    }),
+    room({ room_id: `!ai-${place}:example.org`, name: 'AI' }),
+  ]);
+  rooms.push(...added);
+  onTestFinished(() => {
+    rooms.splice(rooms.length - added.length);
+  });
+  const { screen, field, messages } = await mount();
+  messages.mockResolvedValue({
+    hits: [
+      { ...hit('$work'), room_id: '!ai-work:example.org' },
+      { ...hit('$play'), room_id: '!ai-play:example.org' },
+      hit('$general'),
+    ],
+  });
+
+  await userEvent.fill(field.element(), 'deploy');
+  await expect
+    .element(screen.getByRole('group', { name: /^search\.openResultFrom/ }))
+    .toHaveLength(3);
+
+  const names = [...document.querySelectorAll<HTMLElement>('.group h2 .group-name')];
+  expect(names.map((name) => name.textContent)).toEqual([
+    'AI\u00a0work',
+    'AI\u00a0play',
+    'General',
+  ]);
+  const space = names[0].querySelector('.room-space') as HTMLElement;
+  expect(Number(getComputedStyle(space).opacity)).toBeLessThan(1);
+  expect(Number(getComputedStyle(space).fontWeight)).toBeLessThan(
+    Number(getComputedStyle(names[0]).fontWeight)
+  );
 });

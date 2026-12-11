@@ -34,6 +34,7 @@
   import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
   import InboxSectionHeader from './InboxSectionHeader.svelte';
   import { markRoomUnread, markRoomsRead } from '#lib/features/sidebar/nav-rooms.js';
+  import { useNamesakeSpaces } from '#lib/rooms/namesakes.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import Button from '#lib/ui/primitives/Button.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
@@ -49,6 +50,7 @@
   let { filter, onFilter, limit }: Props = $props();
   const core = useCoreClient();
   const roomList = useRoomList();
+  const namesakeSpaces = useNamesakeSpaces();
   const memberProfile = new MemberProfile(core);
   let profileRoomId = $state('');
   const headingId = $props.id();
@@ -114,6 +116,14 @@
           rows.filter((item) => !item.read).map((item) => item.room_id)
         ).slice(0, Math.max(0, size - groups.length))
       : []
+  );
+
+  let spaceNames = $derived(
+    namesakeSpaces(
+      [...groups.map((group) => group.roomId), ...unlisted.map((room) => room.room_id)].map(
+        (room_id) => ({ room_id, display_name: roomList.labelFor(room_id) })
+      )
+    )
   );
 
   let unreadRooms = $derived(
@@ -314,6 +324,7 @@
     <ul class="feed">
       {#each groups as group (group.roomId)}
         {@const name = roomList.labelFor(group.roomId)}
+        {@const space = spaceNames.get(group.roomId)}
         <InboxFeedRow
           compact
           roomId={group.roomId}
@@ -322,7 +333,9 @@
           class={{ read: group.read }}
         >
           <span class="head">
-            <span class="name">{name}</span>
+            <span class="name"
+              >{name}{#if space}&nbsp;<bdi class="room-space">{space}</bdi>{/if}</span
+            >
             {#if group.highlight}<AtIcon aria-label={i18n.t('inbox.mention')} />{/if}
           </span>
           {#snippet message()}
@@ -392,6 +405,7 @@
       {/each}
       {#each unlisted as room (room.room_id)}
         {@const name = roomList.labelFor(room.room_id)}
+        {@const space = spaceNames.get(room.room_id)}
         {@const counts = roomList.badgeUnreadFor(room)}
         <InboxFeedRow
           compact
@@ -400,7 +414,9 @@
           {name}
         >
           <span class="head">
-            <span class="name">{name}</span>
+            <span class="name"
+              >{name}{#if space}&nbsp;<bdi class="room-space">{space}</bdi>{/if}</span
+            >
             {#if counts.highlight > 0}<AtIcon aria-label={i18n.t('inbox.mention')} />{/if}
           </span>
           {#snippet message()}
@@ -495,6 +511,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .room-space {
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-normal);
+    margin-inline-start: var(--space-050);
+    opacity: var(--opacity-p300);
   }
 
   .head :global(svg) {

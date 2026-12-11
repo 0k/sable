@@ -20,18 +20,22 @@
 
   interface Props {
     name: string;
+    /** The space that tells the room from another of its name in the list. */
+    space?: string;
     room?: RoomListItemView;
     preview?: RoomPreview | null;
     peerStatus?: StatusView | null;
   }
 
-  let { name, room, preview = null, peerStatus = null }: Props = $props();
+  let { name, space, room, preview = null, peerStatus = null }: Props = $props();
 
   let emotesShown = $derived(mediaPreviewSettings.shownIn(room));
 </script>
 
 <span class="room-text">
-  <span class="room-name"><bdi>{name}</bdi></span>
+  <span class="room-name"
+    ><bdi>{name}</bdi>{#if space}&nbsp;<bdi class="room-space">{space}</bdi>{/if}</span
+  >
   {#if preview}
     <span class="room-topic">
       {#if preview.sender}
@@ -75,6 +79,13 @@
     flex: 1;
     flex-direction: column;
     min-width: 0;
+  }
+
+  .room-space {
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-400);
+    margin-inline-start: var(--space-050);
+    opacity: var(--opacity-p300);
   }
 
   .room-preview-sender {

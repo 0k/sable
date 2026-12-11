@@ -21,6 +21,7 @@ import { core } from '#lib/core/__mocks__/context.js';
 import { RoomList } from '#lib/rooms/room-list.svelte.js';
 import { withCounts } from '#lib/rooms/summary-fixtures.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
+import { spaceChild } from '#lib/test-support/room-views.js';
 import NotificationList from './NotificationList.svelte';
 
 const roomList = new RoomList(core as unknown as CoreClient);
@@ -62,6 +63,71 @@ test('does not reload the feed when the room list only reorders', async () => {
   await settle();
 
   expect(inbox).toHaveBeenCalledTimes(loads);
+});
+
+function notification(roomId: string, eventId: string): InboxItemView {
+  return {
+    room_id: roomId,
+    event_id: eventId,
+    ts: 1,
+    sender: '@bob:example.org',
+    sender_name: 'Bob',
+    body: 'hi',
+    emotes: [],
+    highlight: false,
+    is_direct: false,
+    encrypted: false,
+    read: false,
+    thread_root: null,
+    reply: false,
+  };
+}
+
+function space(id: string, name: string, children: string[]): RoomListItemView {
+  return room(id, {
+    name,
+    room_kind: 'space',
+    space_children: children.map((child) => spaceChild({ room_id: child, via: ['example.org'] })),
+  });
+}
+
+test('rooms of the list that share a name show their space after it, the others their name alone', async () => {
+  roomList.rooms = [
+    space('!work:example.org', 'Work', ['!ai-work:example.org', '!general:example.org']),
+    space('!play:example.org', 'Play', ['!ai-play:example.org']),
+    room('!ai-work:example.org', { name: 'AI' }),
+    room('!ai-play:example.org', { name: 'AI' }),
+    room('!general:example.org', { name: 'General' }),
+  ];
+  inbox.mockResolvedValue({
+    items: [
+      notification('!ai-work:example.org', '$work'),
+      notification('!general:example.org', '$general'),
+    ],
+    has_more: false,
+  });
+  const unreadFor = roomList.badgeUnreadFor;
+  Object.assign(roomList, {
+    badgeUnreadFor: (listed: RoomListItemView) =>
+      listed.room_id === '!ai-play:example.org'
+        ? { unread: 1, notifying: 1, highlight: 0, marked: false }
+        : unreadFor(listed),
+  });
+  onTestFinished(() => {
+    inbox.mockResolvedValue({ items: [], has_more: false });
+    Object.assign(roomList, { badgeUnreadFor: unreadFor });
+  });
+
+  render(NotificationList, { filter: 'all', onFilter: vi.fn() });
+  await settle();
+
+  const names = Array.from(document.querySelectorAll('.feed .name')).map(
+    (node) => node.textContent
+  );
+  expect(names).toEqual(['AI\u00a0Work', 'General', 'AI\u00a0Play']);
+  expect(
+    Array.from(document.querySelectorAll('.feed .name .room-space')).map((node) => node.textContent)
+  ).toEqual(['Work', 'Play']);
 });
 
 test('reloads the feed when a room gains unread notifications', async () => {
