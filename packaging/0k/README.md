@@ -1,8 +1,8 @@
 # Sable 0k
 
 Builds of this branch for the people of the 0k.io Matrix server: a web
-archive, and an Android app published on
-[github.com/0k/sable](https://github.com/0k/sable/releases). Both carry the
+archive, and an Android app and a Linux app published on
+[github.com/0k/sable](https://github.com/0k/sable/releases). All carry the
 same settings policy.
 
 ## Settings policy
@@ -32,13 +32,13 @@ default and its lock, and what changes it from outside the settings pages
 still works.
 
 [`apply-settings-policy.mjs`](apply-settings-policy.mjs) lays the policy over
-a built `config.json`, objects merged key by key at every depth. Both builds
-run it, and it refuses the three keys anywhere but in the policy, so no build
+a built `config.json`, objects merged key by key at every depth. Every build
+runs it, and it refuses the three keys anywhere but in the policy, so no build
 has a policy of its own:
 
 ```sh
 node packaging/0k/apply-settings-policy.mjs dist/config.json                          # web archive
-node packaging/0k/apply-settings-policy.mjs "$web/config.json" packaging/0k/config.json   # Android app
+node packaging/0k/apply-settings-policy.mjs dist/config.json packaging/0k/config.json # apps
 ```
 
 A host serving the web archive can still change a value in the `config.json`
@@ -60,26 +60,35 @@ tests (`src/lib/features/settings/settings-policy.test.ts`). `--check` lists
 what the policy leaves at its `default` level: compare its output before and
 after moving to a new Sable release to see what that release added.
 
-## Android app
+## Android and Linux apps
 
-The app installs beside Sable as **Sable 0k** (`org.kalysto.sable`). On top of
-the policy it lays [`config.json`](config.json) over the build's own: `0k.io`
-as account provider, community links hidden, problem reports, source code and
-the update check pointing to this repository.
+Both apps install beside Sable as **Sable 0k** (`org.kalysto.sable`). On top
+of the policy they lay [`config.json`](config.json) over the build's own:
+`0k.io` as account provider, community links hidden, problem reports, source
+code and the update check pointing to this repository.
+
+The Linux app comes as an AppImage, which installs its own updates from the
+latest release of this repository, and a deb (package `sable-0k`, command
+`sable-0k`), which only tells about a new release. Both are built for x86_64,
+from [`electron-builder.yml`](electron-builder.yml).
 
 ### Releasing
 
-1. Build, with the signing key named in
-   `src-tauri/gen/android/keystore.properties`:
+1. Build, the APKs with the signing key named in
+   `src-tauri/gen/android/keystore.properties`, the Linux app on an x86_64
+   Linux machine, both into the same directory:
 
    ```sh
    packaging/0k/build-android 26.12.1-0k.6 out/
+   packaging/0k/build-linux 26.12.1-0k.6 out/
    ```
 
-2. Tag the commit `v26.12.1-0k.6` and publish a GitHub release holding the
-   four APKs and `SHA256SUMS`.
+2. Tag the commit `v26.12.1-0k.6` and publish a GitHub release holding every
+   file of `out/`: the four APKs, the AppImage, the deb, `latest-linux.yml`
+   and `SHA256SUMS`. It must be the latest release: the AppImage reads
+   `latest-linux.yml` from the latest release.
 
-3. Point the update check at it: the app reads `latest.json` from the
+3. Point the Android update check at it: the app reads `latest.json` from the
    `update-manifest` branch (`{"version": "26.12.1-0k.6"}`), through
    `raw.githubusercontent.com`, which allows the app to read it. GitHub's
    release downloads do not.
