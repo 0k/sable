@@ -16,11 +16,14 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 
 import {
+  countedThreads,
   threadActivity,
   THREAD_ACTIVITY_WINDOW,
   type ThreadUnread,
 } from '#lib/rooms/thread-roots.svelte.js';
 
+/** One count answers the refreshes of a room that come in a burst. */
+const COUNT_DELAY_MS = 250;
 const context = Symbol('thread sidebar');
 
 type ThreadEntry = { id: string; title: string; timestamp: number };
@@ -32,6 +35,7 @@ type CoreThread = {
   rootActivity: number;
 };
 type Requested = { includeActive: boolean; revision: string; stale: boolean };
+type RoomCount = { timer: ReturnType<typeof setTimeout> | undefined; again: boolean };
 export type SidebarThread = ThreadEntry & { pinned: boolean; unread: boolean };
 
 const titles = new WeakMap<TimelineItemView, string>();
@@ -62,12 +66,19 @@ export class ThreadSidebar {
   private readonly details = new SvelteMap<string, ReadonlyMap<string, ThreadEntry>>();
   private readonly unread = new SvelteMap<string, ReadonlyMap<string, ThreadUnread>>();
   private readonly publishedAt = new SvelteMap<string, number>();
+  /** The threads the core counted, for a room whose read state comes from its counts. */
+  private readonly counted = new SvelteMap<string, ReadonlySet<string>>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- publisher bookkeeping not read in templates
+  private readonly open = new Set<string>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- request bookkeeping not read in templates
+  private readonly counts = new Map<string, RoomCount>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- request bookkeeping not read in templates
   private readonly requested = new Map<string, Requested>();
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- batch of rooms not read in templates
   private readonly batch = new Map<string, boolean>();
   private subscription: SubscriptionId | null = null;
   private stopView: (() => void) | undefined;
+  private stopEvents: (() => void) | undefined;
   private generation = 0;
   private flushing = false;
   private scheduled = false;
@@ -94,6 +105,7 @@ export class ThreadSidebar {
         this.dismissed = opened.sidebar.dismissed;
         this.ready = true;
         this.apply(held);
+        for (const pin of this.pins) this.countNew(pin.room_id);
         this.flush();
       },
       update: (changes) => {
@@ -103,12 +115,22 @@ export class ThreadSidebar {
         console.debug('[sable threads] sidebar unavailable', error);
       },
     });
+    this.stopEvents = this.core.subscribeEvents((event) => {
+      if (event.type !== 'room_list_diff') return;
+      // The core computes a room's row again whenever its counts may have moved.
+      for (const diff of event.diffs) {
+        const rooms = 'values' in diff ? diff.values : 'value' in diff ? [diff.value] : [];
+        for (const room of rooms) this.count(room.room_id);
+      }
+    });
   }
 
   stop(): void {
     this.generation += 1;
     this.stopView?.();
     this.stopView = undefined;
+    this.stopEvents?.();
+    this.stopEvents = undefined;
     this.subscription = null;
     clearTimeout(this.expiryTimer);
     this.ready = false;
@@ -119,6 +141,10 @@ export class ThreadSidebar {
     this.details.clear();
     this.unread.clear();
     this.publishedAt.clear();
+    this.counted.clear();
+    this.open.clear();
+    for (const count of this.counts.values()) clearTimeout(count.timer);
+    this.counts.clear();
     this.requested.clear();
     this.batch.clear();
     this.flushing = false;
@@ -177,9 +203,17 @@ export class ThreadSidebar {
     this.details.set(roomId, entries);
   }
 
+  /** The page of an open room decides for its threads: it knows what is read there first. */
   publishUnread(roomId: string, unread: ReadonlyMap<string, ThreadUnread>): void {
+    this.open.add(roomId);
+    this.counted.delete(roomId);
     this.unread.set(roomId, unread);
     this.publishedAt.set(roomId, Date.now());
+  }
+
+  /** The page lets go of the room: what it published stays until the core counts again. */
+  releaseUnread(roomId: string): void {
+    this.open.delete(roomId);
   }
 
   unreadState(roomId: string, rootId: string): ThreadUnread | undefined {
@@ -222,13 +256,72 @@ export class ThreadSidebar {
     };
   }
 
-  /** The open room's read state covers mentions sent before it was last published. */
+  /**
+   * The open room's read state covers mentions sent before it was last published.
+   * The core's counts cover them too, in the threads they count.
+   */
   private isUnread(roomId: string, rootId: string): boolean {
     if (this.unread.get(roomId)?.has(rootId)) return true;
     const mention = this.threads.get(roomId)?.get(rootId)?.mention;
     return (
-      mention != null && mention.unread && mention.timestamp > (this.publishedAt.get(roomId) ?? 0)
+      mention != null &&
+      mention.unread &&
+      (mention.timestamp > (this.publishedAt.get(roomId) ?? 0) ||
+        this.counted.get(roomId)?.has(rootId) === false)
     );
+  }
+
+  /**
+   * Asks the core what it counts as unread in the threads of a room with rows,
+   * the counts the room's own row adds up. Not for an open room, whose page
+   * publishes.
+   */
+  private count(roomId: string, delay = COUNT_DELAY_MS): void {
+    if (this.stopEvents === undefined || this.open.has(roomId)) return;
+    const pending = this.counts.get(roomId);
+    if (pending) {
+      // An answer on its way may predate what led here.
+      if (pending.timer === undefined) pending.again = true;
+      return;
+    }
+    if (this.rows(roomId).length === 0) return;
+    const generation = this.generation;
+    const count: RoomCount = { timer: undefined, again: false };
+    count.timer = setTimeout(() => {
+      count.timer = undefined;
+      void this.loadCount(roomId, generation).finally(() => {
+        if (generation !== this.generation) return;
+        this.counts.delete(roomId);
+        if (count.again) this.count(roomId);
+      });
+    }, delay);
+    this.counts.set(roomId, count);
+  }
+
+  /** Rows that come to a room without a read state get the core's counts at once. */
+  private countNew(roomId: string): void {
+    if (!this.unread.has(roomId) && !this.counts.has(roomId)) this.count(roomId, 0);
+  }
+
+  private async loadCount(roomId: string, generation: number): Promise<void> {
+    try {
+      await firstRoomSettled;
+      if (generation !== this.generation || this.open.has(roomId)) return;
+      const askedAt = Date.now();
+      const threads = await countedThreads(this.core, roomId);
+      if (generation !== this.generation || this.open.has(roomId)) return;
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- snapshot map stored inside SvelteMap
+      const unread = new Map<string, ThreadUnread>();
+      for (const [rootId, state] of threads) {
+        if (state) unread.set(rootId, state);
+      }
+      this.unread.set(roomId, unread);
+      this.publishedAt.set(roomId, askedAt);
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- snapshot set stored inside SvelteMap
+      this.counted.set(roomId, new Set(threads.keys()));
+    } catch (error) {
+      console.debug('[sable threads] sidebar thread counts unavailable', error);
+    }
   }
 
   rows(roomId: string): SidebarThread[] {
@@ -331,10 +424,13 @@ export class ThreadSidebar {
       }
       return threads;
     };
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local accumulation, not read in templates
+    const counting = new Set<string>();
     for (const change of changes) {
       if (change.op === 'document') {
         this.pins = change.pins;
         this.dismissed = change.dismissed;
+        for (const pin of change.pins) counting.add(pin.room_id);
       } else if (change.op === 'thread') {
         const threads = room(change.room_id);
         const previous = threads.get(change.root_id);
@@ -355,6 +451,9 @@ export class ThreadSidebar {
     }
     for (const [roomId, threads] of touched) this.threads.set(roomId, threads);
     if (touched.size > 0) this.scheduleExpiry();
+    for (const roomId of touched.keys()) counting.add(roomId);
+    // Rows may have come to these rooms.
+    for (const roomId of counting) this.countNew(roomId);
   }
 
   private scheduleExpiry(): void {

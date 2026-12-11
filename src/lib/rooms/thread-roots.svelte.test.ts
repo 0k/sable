@@ -4,7 +4,7 @@ import { createCoreStub } from '#lib/core/__mocks__/context.js';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { timelineItem } from '../../../tests/e2e/fixtures/timeline-items';
 import { clearThreadRepliesCache } from './thread-replies.js';
-import { THREAD_ACTIVITY_WINDOW, ThreadRoots } from './thread-roots.svelte';
+import { countedThreads, THREAD_ACTIVITY_WINDOW, ThreadRoots } from './thread-roots.svelte';
 
 afterEach(() => {
   clearThreadRepliesCache();
@@ -383,5 +383,69 @@ test('thread marks follow the count of the room badge, which a visit of the room
   expect(roots.openingRead(rootId)).toEqual({ hasUnread: true, eventId: null, unread: 2 });
   roots.markRootRead(rootId);
   expect(roots.activity.has(rootId)).toBe(false);
+  roots.stop();
+});
+
+test('the threads the core counts get the marks of an open room without the room being opened', async () => {
+  const { core } = fixture();
+  const now = Date.now();
+  const thread = (id: string) =>
+    threadRoot(id, id, now - 60_000, {
+      num_replies: 2,
+      latest_event_id: `$${id}-latest`,
+      latest_timestamp: now,
+      latest_sender: '@other:example.org',
+    });
+  const counts: Partial<Record<string, number>> = {
+    '$unread:example.test': 2,
+    '$new:example.test': 1,
+    '$read:example.test': 0,
+  };
+  core.rpc.timeline.listThreads.mockResolvedValue({
+    roots: [thread('unread'), thread('new'), thread('read')],
+    next_batch: null,
+  });
+  core.rpc.timeline.unreadDiagnostics.mockResolvedValue(
+    diagnostics([
+      {
+        root_event_id: '$unread:example.test',
+        unread: 2,
+        notifying: 0,
+        highlight: 0,
+        receipt_event_id: '$earlier',
+      },
+      {
+        root_event_id: '$new:example.test',
+        unread: 1,
+        notifying: 0,
+        highlight: 0,
+        receipt_event_id: null,
+      },
+      {
+        root_event_id: '$read:example.test',
+        unread: 0,
+        notifying: 0,
+        highlight: 0,
+        receipt_event_id: '$read-latest',
+      },
+    ])
+  );
+
+  const counted = await countedThreads(core as unknown as CoreClient, '!room:example.test');
+
+  expect(core.rpc.timeline.unreadDiagnostics).toHaveBeenCalledExactlyOnceWith({
+    room_id: '!room:example.test',
+  });
+  expect([...counted]).toEqual([
+    ['$unread:example.test', { fresh: false, replies: 2 }],
+    ['$new:example.test', { fresh: true, replies: 1 }],
+    ['$read:example.test', null],
+  ]);
+
+  const roots = new ThreadRoots(core as unknown as CoreClient, { unread: (id) => counts[id] });
+  await roots.start('!room:example.test');
+  await vi.waitFor(() => {
+    expect(roots.activity).toEqual(new Map([...counted].filter(([, unread]) => unread !== null)));
+  });
   roots.stop();
 });

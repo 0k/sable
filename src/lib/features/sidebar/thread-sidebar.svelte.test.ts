@@ -41,12 +41,43 @@ function thread(
   };
 }
 
+/** The unread replies the core counts in each thread it holds replies of. */
+function threadCounts(counts: Record<string, number>) {
+  return {
+    main: { unread: 0, notifying: 0, highlight: 0, receipt_event_id: null },
+    server_notifications: 0,
+    server_highlights: 0,
+    unthreaded_receipt_timestamp: null,
+    threads: Object.entries(counts).map(([root_event_id, unread]) => ({
+      root_event_id,
+      unread,
+      notifying: 0,
+      highlight: 0,
+      receipt_event_id: null,
+    })),
+  };
+}
+
+/** The core computed a room's row in the room list again, as when its counts may have moved. */
+function roomRowRefreshed(roomId: string): CoreEvent {
+  return {
+    type: 'room_list_diff',
+    subscription: 1,
+    diffs: [{ op: 'set', index: 0, value: { room_id: roomId } }],
+    sections: null,
+  } as CoreEvent;
+}
+
+/** How long the sidebar gathers the refreshes of a room before it asks for its counts. */
+const COUNT_DELAY = 250;
+
 async function withSidebar(
   setup: (core: Stub) => void,
   run: (
     core: Stub,
     sidebar: ThreadSidebar,
-    push: (...changes: ThreadSidebarChange[]) => Promise<void>
+    push: (...changes: ThreadSidebarChange[]) => Promise<void>,
+    emit: (event: CoreEvent) => void
   ) => Promise<void> | void
 ): Promise<void> {
   const core = createCoreStub();
@@ -65,8 +96,11 @@ async function withSidebar(
     }
     await vi.advanceTimersByTimeAsync(0);
   };
+  const emit = (event: CoreEvent) => {
+    for (const listener of listeners) listener(event);
+  };
   try {
-    await run(core, sidebar, push);
+    await run(core, sidebar, push, emit);
   } finally {
     sidebar.stop();
   }
@@ -386,4 +420,257 @@ test('stopping closes the view and forgets every room', async () => {
   expect(core.rpc.timeline.unsubscribe).toHaveBeenCalledExactlyOnceWith({ subscription: 1 });
   expect(core.rpc.timeline.discoverThreads).not.toHaveBeenCalled();
   expect(sidebar.ready).toBe(false);
+});
+
+test('a thread with unread replies has an unread row in a room that was never opened', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  const setup = (core: Stub) => {
+    core.rpc.timeline.unreadDiagnostics.mockResolvedValue(
+      threadCounts({ '$active:example.test': 2 })
+    );
+  };
+  const unreadOnLoad = async (
+    core: Stub,
+    sidebar: ThreadSidebar,
+    push: (...changes: ThreadSidebarChange[]) => Promise<void>
+  ) => {
+    await push(thread('active', 'Active topic', now - 500));
+
+    expect(titles(sidebar)).toEqual([['Active topic', false, true]]);
+    expect(core.rpc.timeline.unreadDiagnostics).toHaveBeenCalledExactlyOnceWith({ room_id: room });
+  };
+
+  await withSidebar(setup, unreadOnLoad);
+  // A reload starts again from what the core counts.
+  await withSidebar(setup, unreadOnLoad);
+});
+
+test('a pinned thread with unread replies has an unread row in a room that was never opened', async () => {
+  vi.useFakeTimers();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.subscribeThreadSidebar.mockResolvedValue({
+        subscription: 1,
+        sidebar: { pins: [{ room_id: room, event_id: '$pinned:example.test' }], dismissed: [] },
+      });
+      core.rpc.timeline.unreadDiagnostics.mockResolvedValue(
+        threadCounts({ '$pinned:example.test': 1 })
+      );
+    },
+    async (_core, sidebar) => {
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(sidebar.rows(room).map(({ id, unread }) => [id, unread])).toEqual([
+        ['$pinned:example.test', true],
+      ]);
+    }
+  );
+});
+
+test('a thread row follows the count of its thread each time the core refreshes the row of its room', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.unreadDiagnostics.mockResolvedValue(
+        threadCounts({ '$active:example.test': 0 })
+      );
+    },
+    async (core, sidebar, push, emit) => {
+      const unreadOnceRoomCounts = async (count: number) => {
+        core.rpc.timeline.unreadDiagnostics.mockResolvedValue(
+          threadCounts({ '$active:example.test': count })
+        );
+        emit(roomRowRefreshed(room));
+        await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+        return sidebar.rows(room).map(({ unread }) => unread);
+      };
+      await push(thread('active', 'Active topic', now - 500));
+      expect(sidebar.rows(room).map(({ unread }) => unread)).toEqual([false]);
+
+      // A reply arrives through sync, then the thread is read on another device.
+      expect(await unreadOnceRoomCounts(1)).toEqual([true]);
+      expect(await unreadOnceRoomCounts(0)).toEqual([false]);
+    }
+  );
+});
+
+test('the page of an open room decides for its threads until it lets go of the room', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  // The receipt of a thread read here takes a while to reach the core's counts.
+  const stillUnread = threadCounts({ '$active:example.test': 2 });
+  const onItsWay = Promise.withResolvers<typeof stillUnread>();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.unreadDiagnostics.mockResolvedValue(stillUnread);
+    },
+    async (core, sidebar, push, emit) => {
+      const refreshed = async () => {
+        emit(roomRowRefreshed(room));
+        await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+        return sidebar.rows(room).map(({ unread }) => unread);
+      };
+      await push(thread('active', 'Active topic', now - 500));
+      expect(sidebar.rows(room).map(({ unread }) => unread)).toEqual([true]);
+
+      // The room is opened and its thread read while the core is counting:
+      // neither that count nor a later refresh undoes what the page publishes.
+      core.rpc.timeline.unreadDiagnostics.mockReturnValueOnce(onItsWay.promise);
+      await refreshed();
+      sidebar.publishUnread(room, new Map());
+      expect(sidebar.rows(room).map(({ unread }) => unread)).toEqual([false]);
+      onItsWay.resolve(stillUnread);
+      expect(await refreshed()).toEqual([false]);
+      expect(core.rpc.timeline.unreadDiagnostics).toHaveBeenCalledTimes(2);
+
+      // The room is left: what its page published stays until the core counts again.
+      sidebar.releaseUnread(room);
+      expect(sidebar.rows(room).map(({ unread }) => unread)).toEqual([false]);
+      expect(await refreshed()).toEqual([true]);
+    }
+  );
+});
+
+test('an unread mention keeps its row unread only in a thread the core does not count', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.unreadDiagnostics.mockResolvedValue(
+        threadCounts({ '$counted:example.test': 0 })
+      );
+    },
+    async (_core, sidebar, push) => {
+      await push(
+        // Read on another device since the inbox was loaded: the core counts it as read.
+        thread('counted', 'Counted topic', now - 400, {
+          mention: { timestamp: now - 400, unread: true },
+        }),
+        // Its replies are older than the events the core holds: only the inbox knows.
+        thread('uncounted', 'Uncounted topic', now - 500, {
+          mention: { timestamp: now - 500, unread: true },
+        })
+      );
+
+      expect(sidebar.rows(room).map(({ title, unread }) => [title, unread])).toEqual([
+        ['Counted topic', false],
+        ['Uncounted topic', true],
+      ]);
+    }
+  );
+});
+
+test('a mention sent after its room was counted marks its row before the next count', async () => {
+  vi.useFakeTimers();
+  const at = Date.now() - 400;
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.unreadDiagnostics.mockResolvedValue(
+        threadCounts({ '$counted:example.test': 0 })
+      );
+    },
+    async (core, sidebar, push) => {
+      await push(
+        thread('counted', 'Counted topic', at, { mention: { timestamp: at, unread: false } })
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sidebar.rows(room).map(({ unread }) => unread)).toEqual([false]);
+
+      await push(
+        thread('counted', 'Counted topic', at, {
+          mention: { timestamp: Date.now(), unread: true },
+        })
+      );
+
+      expect(sidebar.rows(room).map(({ unread }) => unread)).toEqual([true]);
+      expect(core.rpc.timeline.unreadDiagnostics).toHaveBeenCalledTimes(1);
+    }
+  );
+});
+
+test('only a room with thread rows is asked for its counts', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.unreadDiagnostics.mockResolvedValue(threadCounts({}));
+    },
+    async (core, _sidebar, push, emit) => {
+      await push(thread('active', 'Active topic', now - 500));
+      emit(roomRowRefreshed(other));
+      await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+
+      expect(core.rpc.timeline.unreadDiagnostics).toHaveBeenCalledExactlyOnceWith({
+        room_id: room,
+      });
+    }
+  );
+});
+
+test('rows that come to a room while it is being counted cost no other count', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  const counting = Promise.withResolvers<ReturnType<typeof threadCounts>>();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.subscribeThreadSidebar.mockResolvedValue({
+        subscription: 1,
+        sidebar: { pins: [{ room_id: room, event_id: '$pinned:example.test' }], dismissed: [] },
+      });
+      core.rpc.timeline.unreadDiagnostics.mockReturnValue(counting.promise);
+    },
+    async (core, sidebar, push) => {
+      await vi.advanceTimersByTimeAsync(0);
+      await push(thread('active', 'Active topic', now - 500));
+      expect(sidebar.rows(room)).toHaveLength(2);
+
+      counting.resolve(threadCounts({}));
+      await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+      expect(core.rpc.timeline.unreadDiagnostics).toHaveBeenCalledTimes(1);
+    }
+  );
+});
+
+test('a burst of refreshes of a room costs one count, and one more for those that came during it', async () => {
+  vi.useFakeTimers();
+  const now = Date.now();
+  const slow = Promise.withResolvers<ReturnType<typeof threadCounts>>();
+
+  await withSidebar(
+    (core) => {
+      core.rpc.timeline.unreadDiagnostics.mockResolvedValue(threadCounts({}));
+    },
+    async (core, _sidebar, push, emit) => {
+      const refresh = (times: number) => {
+        for (let count = 0; count < times; count += 1) emit(roomRowRefreshed(room));
+      };
+      const counts = core.rpc.timeline.unreadDiagnostics;
+      await push(thread('active', 'Active topic', now - 500));
+      expect(counts).toHaveBeenCalledTimes(1);
+
+      refresh(3);
+      await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+      expect(counts).toHaveBeenCalledTimes(2);
+
+      counts.mockReturnValueOnce(slow.promise);
+      refresh(1);
+      await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+      refresh(3);
+      await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+      expect(counts).toHaveBeenCalledTimes(3);
+
+      slow.resolve(threadCounts({}));
+      await vi.advanceTimersByTimeAsync(COUNT_DELAY);
+      expect(counts).toHaveBeenCalledTimes(4);
+    }
+  );
 });

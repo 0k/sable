@@ -29,6 +29,27 @@ function countKey(latestId: string, receiptId: string | null | undefined): strin
   return `${latestId}:${receiptId ?? ''}`;
 }
 
+/** The mark of a thread the core counts `replies` unread replies in. */
+function coreUnread(replies: number, receipt: ThreadReceipt | undefined): ThreadUnread | null {
+  return replies > 0 ? { fresh: !receipt?.receipt_event_id, replies } : null;
+}
+
+/**
+ * The marks of the threads the core holds replies of in a room, from the
+ * counts its row in the room list adds up: `null` for a thread it counts as
+ * read. They need no open room, and an open one marks these threads the same.
+ */
+export async function countedThreads(
+  core: CoreClient,
+  roomId: string
+): Promise<Map<string, ThreadUnread | null>> {
+  const { threads } = await core.rpc.timeline.unreadDiagnostics({ room_id: roomId });
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a plain answer, stored by its caller
+  return new Map(
+    threads.map((thread) => [thread.root_event_id, coreUnread(thread.unread, thread)])
+  );
+}
+
 function unreadForRoot(
   root: TimelineItemView,
   latest: TimelineItemView | undefined,
@@ -43,9 +64,7 @@ function unreadForRoot(
   const sender = root.thread_summary?.latest_sender ?? latest?.sender;
   if (latestId && latestId === read?.eventId) return null;
   if (read && timestamp <= read.timestamp) return null;
-  if (authoritative !== undefined) {
-    return authoritative > 0 ? { fresh: !receipt?.receipt_event_id, replies: authoritative } : null;
-  }
+  if (authoritative !== undefined) return coreUnread(authoritative, receipt);
   if (timestamp <= context.cutoff || (latestId && latestId === receipt?.receipt_event_id))
     return null;
   if (sender != null && sender === context.userId) return null;
