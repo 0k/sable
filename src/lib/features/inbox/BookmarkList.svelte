@@ -6,6 +6,7 @@
   import { i18n } from '#lib/i18n.js';
   import { formatMessageTimestamp } from '#lib/ui/date-time.js';
   import { useBookmarks } from '#lib/rooms/bookmarks.svelte.js';
+  import { useNamesakeSpaces } from '#lib/rooms/namesakes.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
   import SearchField from '#lib/ui/primitives/SearchField.svelte';
@@ -22,6 +23,7 @@
   let { standalone = false }: { standalone?: boolean } = $props();
   const bookmarks = useBookmarks();
   const roomList = useRoomList();
+  const namesakeSpaces = useNamesakeSpaces();
   const core = useCoreClient();
   const names = new DisplayNames(core);
   $effect(() => core.onProfileChanged(names.forget));
@@ -41,6 +43,15 @@
     const room = roomList.byId(roomId);
     return room ? room.display_name : (fallback ?? roomId);
   }
+
+  let spaceNames = $derived(
+    namesakeSpaces(
+      visible.map((bookmark) => ({
+        room_id: bookmark.room_id,
+        display_name: roomName(bookmark.room_id, bookmark.room_name),
+      }))
+    )
+  );
 
   async function toggle(bookmark: BookmarkView): Promise<boolean> {
     try {
@@ -97,11 +108,14 @@
     <ul class="feed">
       {#each visible as bookmark (bookmark.bookmark_id)}
         {@const name = roomName(bookmark.room_id, bookmark.room_name)}
+        {@const space = spaceNames.get(bookmark.room_id)}
         {@const from = bookmark.sender ? names.name(bookmark.sender) : null}
         {@const timestampLabel = formatMessageTimestamp(bookmark.bookmarked_ts)}
         <InboxFeedRow roomId={bookmark.room_id} eventId={bookmark.event_id} {name}>
           <span class="head">
-            <span class="name">{name}</span>
+            <span class="name"
+              >{name}{#if space}&nbsp;<bdi class="room-space">{space}</bdi>{/if}</span
+            >
             <Tooltip label={timestampLabel}>
               {#snippet trigger({ props })}
                 <time
@@ -179,6 +193,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .room-space {
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-normal);
+    margin-inline-start: var(--space-050);
+    opacity: var(--opacity-p300);
   }
 
   .when {

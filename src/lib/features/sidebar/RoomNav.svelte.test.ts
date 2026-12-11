@@ -62,7 +62,7 @@ import { visit } from '#lib/test-support/app-state.js';
 vi.mock('#lib/core/context.js');
 
 import { core } from '#lib/core/__mocks__/context.js';
-import { roomView } from '#lib/test-support/room-views.js';
+import { roomView, spaceChild } from '#lib/test-support/room-views.js';
 const notificationSettings =
   vi.fn<(params: { room_id: string }) => Promise<NotificationSettingsView>>();
 Object.assign(core.rpc.notifications, { settings: notificationSettings });
@@ -96,6 +96,7 @@ import {
   treeRoom,
 } from '#lib/test-support/room-sections.js';
 import { restoredRoomPath } from '#lib/rooms/last-room.js';
+import { SpaceSidebar } from '#lib/spaces/sidebar-layout.svelte.js';
 import RoomNavHarness from './RoomNavHarness.test.svelte';
 import { visibleRoomSection } from './visible-rooms.svelte.js';
 
@@ -596,6 +597,90 @@ test('a room listed by a space section links through that space', async () => {
 
   expect(roomNames()).toEqual(['Old room']);
   expect(row('Old room')).toHaveAttribute('href', '/space/!root%3Aexample.org/!old%3Aexample.org');
+});
+
+function makeSpace(roomId: string, name: string, children: string[]): RoomListItemView {
+  return makeRoom({
+    room_id: roomId,
+    name,
+    room_kind: 'space',
+    space_children: children.map((child) => spaceChild({ room_id: child, via: ['example.org'] })),
+  });
+}
+
+function shownSpaces(): string[] {
+  return Array.from(document.querySelectorAll('.room-row .room-name .room-space')).map(
+    (node) => node.textContent
+  );
+}
+
+test('rooms of one list that share a name show their space after it, the others their name alone', async () => {
+  roomsFixture.rooms = [
+    makeSpace('!work:example.org', 'Work', ['!ai-work:example.org', '!general:example.org']),
+    makeSpace('!play:example.org', 'Play', ['!ai-play:example.org']),
+    makeRoom({ room_id: '!ai-work:example.org', name: 'AI' }),
+    makeRoom({ room_id: '!ai-play:example.org', name: 'AI' }),
+    makeRoom({ room_id: '!general:example.org', name: 'General' }),
+  ];
+  listSections(
+    sectionView('home', {
+      rooms: ['!ai-work:example.org', '!ai-play:example.org', '!general:example.org'],
+    })
+  );
+
+  await mountNav();
+
+  expect(roomNames()).toEqual(['AI\u00a0Work', 'AI\u00a0Play', 'General']);
+  expect(shownSpaces()).toEqual(['Work', 'Play']);
+});
+
+test('the favourites, the rooms and the subspaces of a space are one list of names', async () => {
+  visit('/space/!work%3Aexample.org', { spaceId: '!work:example.org' });
+  roomsFixture.rooms = [
+    makeSpace('!work:example.org', 'Work', [
+      '!ai-work:example.org',
+      '!research:example.org',
+      '!lab:example.org',
+    ]),
+    makeSpace('!research:example.org', 'Research', ['!ai-research:example.org']),
+    makeSpace('!lab:example.org', 'Lab', ['!ai-lab:example.org']),
+    makeRoom({ room_id: '!ai-work:example.org', name: 'AI' }),
+    makeRoom({ room_id: '!ai-research:example.org', name: 'AI', tags: ['favourite'] }),
+    makeRoom({ room_id: '!ai-lab:example.org', name: 'AI' }),
+  ];
+  listSections(
+    sectionView('!work:example.org', {
+      favourites: ['!ai-research:example.org'],
+      rooms: ['!ai-work:example.org'],
+      subspaces: [treeCategory('!lab:example.org', 0, [treeRoom('!ai-lab:example.org', 1)])],
+    })
+  );
+
+  await mountNav();
+
+  expect(roomNames()).toEqual(['AI\u00a0Research', 'AI\u00a0Work', 'AI\u00a0Lab']);
+});
+
+test('a room in several spaces shows the first of them on the rail, and follows the rail', async () => {
+  const onRail = (...spaceIds: string[]) =>
+    spaceIds.map((room_id) => ({ kind: 'space' as const, room_id }));
+  const rail = new SpaceSidebar();
+  rail.items = onRail('!club:example.org', '!work:example.org');
+  roomsFixture.rooms = [
+    makeSpace('!work:example.org', 'Work', ['!ai-work:example.org']),
+    makeSpace('!club:example.org', 'Club', ['!ai-work:example.org']),
+    makeSpace('!play:example.org', 'Play', ['!ai-play:example.org']),
+    makeRoom({ room_id: '!ai-work:example.org', name: 'AI' }),
+    makeRoom({ room_id: '!ai-play:example.org', name: 'AI' }),
+  ];
+  listSections(sectionView('home', { rooms: ['!ai-work:example.org', '!ai-play:example.org'] }));
+
+  await mountNav({ rail });
+  expect(roomNames()).toEqual(['AI\u00a0Club', 'AI\u00a0Play']);
+
+  rail.items = onRail('!work:example.org', '!club:example.org');
+  await tick();
+  expect(roomNames()).toEqual(['AI\u00a0Work', 'AI\u00a0Play']);
 });
 
 test('expanded room disclosures do not use the active-route surface', async () => {
