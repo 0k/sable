@@ -175,3 +175,40 @@ test.each(['gentoo', 'nix'])(
     expect(fetch).not.toHaveBeenCalled();
   }
 );
+
+async function updaterOfBuild(metadata: Record<string, unknown>) {
+  const app = mkdtempSync(join(tmpdir(), 'sable-updater-app-'));
+  writeFileSync(join(app, 'package.json'), JSON.stringify(metadata));
+  mocks.app.getAppPath = () => app;
+  vi.resetModules();
+  return import('./updater');
+}
+
+test('a build naming its own update feed installs its updates from it', async () => {
+  vi.stubEnv('APPIMAGE', '/home/user/Sable.AppImage');
+  const updater = await updaterOfBuild({ updateFeed: 'https://example.org/releases/' });
+  updater.registerUpdater(() => true);
+  expect(mocks.setFeedURL).toHaveBeenCalledWith(
+    expect.objectContaining({ url: 'https://example.org/releases/', channel: 'latest' })
+  );
+});
+
+test('a deb of a build naming its own update feed reports the latest release of that feed', async () => {
+  const fetch = vi.fn(() => Promise.resolve(new Response('version: 2.4.0\nfiles: []\n')));
+  vi.stubGlobal('fetch', fetch);
+  const updater = await updaterOfBuild({ updateFeed: 'https://example.org/releases/' });
+  updater.registerUpdater(() => true);
+  const latest = mocks.handle.mock.calls.find(
+    ([channel]) => channel === 'sable-update-latest-version'
+  );
+  expect(await latest?.[1]({ senderFrame: {} })).toBe('2.4.0');
+  expect(fetch).toHaveBeenCalledWith('https://example.org/releases/latest-linux.yml', {
+    cache: 'no-store',
+  });
+});
+
+test('an update feed that is not a directory URL is refused', async () => {
+  await expect(updaterOfBuild({ updateFeed: 'https://example.org/releases' })).rejects.toThrow(
+    /updateFeed/
+  );
+});
