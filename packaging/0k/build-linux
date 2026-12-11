@@ -1,0 +1,54 @@
+#!/bin/bash
+## Builds the Linux app of Sable 0k (org.kalysto.sable) for x86_64: an
+## AppImage, a deb, and latest-linux.yml, the manifest the AppImage updates
+## from.
+##
+## Usage: packaging/0k/build-linux VERSION OUTDIR
+##
+## VERSION is the release version, e.g. 26.12.1-0k.6.  The web assets are
+## those of lib.sh's build_web; packaging/0k/electron-builder.yml gives the
+## app its name, identity and update feed.  Needs what electron/package.mjs
+## needs on Linux (pnpm install done, Rust, libclang and libpipewire-0.3
+## headers), on an x86_64 machine.
+
+set -euo pipefail
+
+die() { echo "Error: $*" >&2; exit 1; }
+
+[ "$#" -eq 2 ] || die "usage: $0 VERSION OUTDIR"
+version="$1" out="$2"
+here=$(cd "$(dirname "$0")" && pwd)
+src=$(cd "$here/../.." && pwd)
+
+[ "$(uname -s)" = Linux ] || die "builds on Linux only."
+[ "$(uname -m)" = x86_64 ] || die "builds on x86_64 only, not on $(uname -m)."
+for bin in node cargo; do
+    type -P "$bin" >/dev/null || die "'$bin' not found in PATH."
+done
+
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+stamp=$(mktemp -t sable-0k-linux.XXXXXX)
+trap 'rm -f "$stamp"' EXIT
+
+cd "$src"
+# shellcheck source=packaging/0k/lib.sh
+. "$here/lib.sh"
+build_web "$version"
+
+VERSION="$version" node electron/package.mjs --linux AppImage deb \
+    --config "$here/electron-builder.yml" --identifier org.kalysto.sable
+
+release="$src/electron/release"
+for suffix in x86_64.AppImage amd64.deb; do
+    built="$release/sable-0k-$version-$suffix"
+    [ "$built" -nt "$stamp" ] || die "no fresh package at '$built'."
+    cp "$built" "$out/"
+done
+manifest="$release/latest-linux.yml"
+[ "$manifest" -nt "$stamp" ] || die "no fresh update manifest at '$manifest'."
+grep -qx "version: $version" "$manifest" ||
+    die "'$manifest' does not announce version $version."
+cp "$manifest" "$out/"
+write_checksums "$version" "$out"
+echo "Linux app in '$out'."

@@ -205,10 +205,16 @@ describe('the config.json of our builds', () => {
     for (const key of Object.keys(policy)) expect(config[key]).toEqual(built()[key]);
   });
 
-  test('is laid by the Android build through the script the web archive uses', () => {
-    const build = readFileSync(join(packaging, 'build-android'), 'utf8');
+  test('is laid by the Android and Linux builds through the script the web archive uses', () => {
+    const shared = readFileSync(join(packaging, 'lib.sh'), 'utf8');
 
-    expect(build).toContain('apply-settings-policy.mjs" "$web/config.json" "$here/config.json"');
-    expect(build).not.toContain('python');
+    expect(shared).toContain('apply-settings-policy.mjs" dist/config.json "$here/config.json"');
+    expect(shared).not.toContain('python');
+    for (const name of ['build-android', 'build-linux']) {
+      const build = readFileSync(join(packaging, name), 'utf8');
+      expect(build, name).toContain('. "$here/lib.sh"');
+      expect(build, name).toMatch(/^build_web "\$version"$/m);
+      expect(build, name).not.toContain('python');
+    }
   });
 });
