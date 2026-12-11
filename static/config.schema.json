@@ -663,6 +663,16 @@
           "type": "boolean",
           "default": false
         },
+        "showUnspaced": {
+          "title": "Show Rooms outside spaces",
+          "type": "boolean",
+          "default": true
+        },
+        "showDirect": {
+          "title": "Show Direct messages",
+          "type": "boolean",
+          "default": true
+        },
         "restoreLastRoom": {
           "title": "Restore last viewed room",
           "type": "boolean",
@@ -2407,6 +2417,16 @@
           "title": "Show Home with all rooms",
           "type": "boolean",
           "default": false
+        },
+        "showUnspaced": {
+          "title": "Show Rooms outside spaces",
+          "type": "boolean",
+          "default": true
+        },
+        "showDirect": {
+          "title": "Show Direct messages",
+          "type": "boolean",
+          "default": true
         },
         "restoreLastRoom": {
           "title": "Restore last viewed room",

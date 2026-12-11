@@ -2,7 +2,9 @@
   "upcoming": {
     "added": [
       "colorNames",
-      "advancedSettings"
+      "advancedSettings",
+      "showUnspaced",
+      "showDirect"
     ],
     "changed": []
   },

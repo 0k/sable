@@ -68,6 +68,8 @@ afterEach(() => {
   listed.length = 0;
   goto.mockClear();
   setPreference('showHome', false);
+  setPreference('showUnspaced', true);
+  setPreference('showDirect', true);
   setPreference('showSearch', true);
 });
 
@@ -82,6 +84,8 @@ const linkTo = (href: string) =>
   screen.queryAllByRole('treeitem').find((link) => link.getAttribute('href') === href) ?? null;
 const spaceOrder = () =>
   [...document.querySelectorAll('.rail-slot a')].map((link) => link.getAttribute('aria-label'));
+const railOrder = () =>
+  screen.getAllByRole('treeitem').map((item) => item.getAttribute('aria-label'));
 
 async function openMenu(target: Element): Promise<HTMLElement[]> {
   await user.pointer({ keys: '[MouseRight]', target });
@@ -170,9 +174,9 @@ test('home is absent until the preference asks for it', async () => {
   expect(linkTo('/home')).not.toBeNull();
 });
 
-test('home carries no badge, the unspaced section does', async () => {
+test('home carries the badge of all its rooms, next to the one of the unspaced section', async () => {
   setPreference('showHome', true);
-  renderRail({
+  const rail = renderRail({
     spaces: [],
     homeUnread: { unread: 9, highlight: 5 },
     unspacedUnread: { unread: 4, highlight: 2 },
@@ -180,8 +184,92 @@ test('home carries no badge, the unspaced section does', async () => {
   });
   await tick();
 
-  expect(tab('nav.home').querySelector('.unread-badge')).toBeNull();
+  expect(within(tab('nav.home')).getByText('9').closest('.unread-badge')).toHaveClass(
+    'unread-badge-count',
+    'unread-badge-personal'
+  );
+  expect(tab('nav.home')).toHaveAccessibleDescription('nav.unreadMessages:9, nav.unreadMentions:5');
   expect(within(tab('nav.unspaced')).getByText('4')).toBeInTheDocument();
+
+  await rail.rerender({ homeUnread: { unread: 0, highlight: 0 } });
+  await tick();
+
+  expect(tab('nav.home').querySelector('.unread-badge')).toBeNull();
+});
+
+test('marks every room read from the Home tab', async () => {
+  const marked: string[] = [];
+  setPreference('showHome', true);
+  renderRail({
+    spaces: [],
+    homeUnread: { unread: 2, highlight: 0 },
+    onMarkSectionRead: (section: string) => marked.push(section),
+    mobile: true,
+  });
+  await tick();
+
+  await openMenu(tab('nav.home'));
+  await user.click(screen.getByRole('menuitem', { name: 'common.markAsRead' }));
+
+  expect(marked).toEqual(['home']);
+});
+
+test.each([
+  { hidden: 'showUnspaced', left: ['nav.home', 'common.directMessages', 'nav.add'] },
+  { hidden: 'showDirect', left: ['nav.home', 'nav.unspaced', 'nav.add'] },
+] as const)('with Home shown, turning $hidden off leaves $left on the rail', async (entry) => {
+  setPreference('showSearch', false);
+  setPreference('showHome', true);
+  renderRail({ spaces: [], mobile: true });
+  await tick();
+
+  expect(railOrder()).toEqual(['nav.home', 'nav.unspaced', 'common.directMessages', 'nav.add']);
+
+  setPreference(entry.hidden, false);
+  await tick();
+
+  expect(railOrder()).toEqual(entry.left);
+});
+
+test('home stands alone above the spaces once both other entries are off', async () => {
+  setPreference('showSearch', false);
+  setPreference('showHome', true);
+  setPreference('showUnspaced', false);
+  setPreference('showDirect', false);
+  renderRail({ spaces: [space('!a:example.org', 'Alpha')], mobile: true });
+  await tick();
+
+  expect(railOrder()).toEqual(['nav.home', 'Alpha', 'nav.add']);
+});
+
+test('without Home, both entries stay on the rail whatever they are set to', async () => {
+  setPreference('showSearch', false);
+  setPreference('showUnspaced', false);
+  setPreference('showDirect', false);
+  renderRail({ spaces: [], mobile: true });
+  await tick();
+
+  expect(railOrder()).toEqual(['nav.unspaced', 'common.directMessages', 'nav.add']);
+});
+
+test('unread direct rooms keep their avatars without the entry, and open in Home', async () => {
+  const chat = withCounts({
+    ...space('!dm:example.org', 'Alice'),
+    room_kind: 'text',
+    is_direct: true,
+    unread: 2,
+  });
+  setPreference('showSearch', false);
+  setPreference('showHome', true);
+  setPreference('showDirect', false);
+  renderRail({ spaces: [], directRooms: [chat], mobile: true });
+  await tick();
+
+  expect(railOrder()).toEqual(['nav.home', 'nav.unspaced', 'Alice', 'nav.add']);
+  expect(tab('Alice')).toHaveAttribute('href', '/home/!dm%3Aexample.org');
+  expect(within(tab('Alice')).getByText('2').closest('.unread-badge')).toHaveClass(
+    'unread-badge-count'
+  );
 });
 
 test('search leaves the rail when the preference is off', async () => {
@@ -1065,6 +1153,20 @@ test('switching space from a page outside the rail starts at either end', async 
 
   expect(stepTo(1)).toBe('/rooms');
   expect(stepTo(-1)).toBe('/space/!a%3Aexample.org/lobby');
+});
+
+test('switching space steps from Home straight to the spaces once both other entries are off', async () => {
+  setPreference('showHome', true);
+  setPreference('showUnspaced', false);
+  setPreference('showDirect', false);
+  renderRail({
+    spaces: [space('!a:example.org', 'Alpha'), space('!b:example.org', 'Beta')],
+    pathname: '/home',
+  });
+  await tick();
+
+  expect(stepTo(1)).toBe('/space/!a%3Aexample.org/lobby');
+  expect(stepTo(-1)).toBe('/space/!b%3Aexample.org/lobby');
 });
 
 test('the mobile rail offers no spaces to switch between', async () => {
