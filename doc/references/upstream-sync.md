@@ -77,12 +77,23 @@ setting then sits under `upcoming` or the release that now holds it.
 | 0 | anything else (docs, CI, e2e specs, electron, tauri, other crates' docs) | none | — |
 | 1 | other front-end code (`src/`, `electron/src/`, `tests/`) | `pnpm check` (svelte-check + tsc) | 27 s |
 | 2 front | files and areas the tower edits (sidebar, room, composer, login, settings, config, ui primitives, locales, schemas, dependencies, Android build script) | tier 1 + vitest on every test file the tower adds or changes (all projects, browser included) | ~50 s |
-| 2 core | `crates/`, `Cargo.*`, `protocol.ts` | tier 2 front + `cargo test -p sable-core` + `generate-types --check` | ~2 min warm (8.5 min cold) |
+| 2 core | `crates/`, `Cargo.*`, `protocol.ts` | tier 2 front + `cargo nextest run -p sable-core` + `generate-types --check` | ~2 min warm (8.5 min cold); its Rust part alone, 2026-12-11: 43 s warm, as with `cargo test` (1977 tests in 40 s), 5.7 min when the crates of the workspace are rebuilt on built dependencies |
 | 3 | every ~40 steps, at each release-tag step, after semantic resolutions, before landing | tier 2 core + full vitest (failures compared with `upstream-self-breaks.txt`) + the charm's web archive built from the walked tower | ~3 min + ~5 min archive |
 | landing | before asking to land | tier 3 + archive published, deployed and tested on the test host (charm `tests/http-checks`, `tests/browser-e2e`) | not measured yet |
 
 Never `pnpm test:e2e` per step (Playwright against a dev server, slow);
 the charm's browser test on the test host covers the shipped build.
+
+The Rust tests of the core tier run with `cargo nextest run`, as the
+native tests do in upstream's CI, at the `cargo-nextest` version its
+`rust-quality` workflow pins: one more pin of the container, where it is
+installed prebuilt.  nextest gives each test a process of its own;
+`cargo test` runs the tests of a crate as threads of one process, where a
+test that sets process-wide state breaks its neighbours at random (the
+cold push tests of `sable-core` failed that way).  Upstream writes these
+tests for nextest, so a red `cargo test` run says nothing about the tower.
+nextest runs no doctests: `sable-core` has none.  A failing run lists
+every test that failed, not only the first (`--no-fail-fast`).
 
 ## Upstream self-breaks
 
