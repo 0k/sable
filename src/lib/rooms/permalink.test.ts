@@ -11,15 +11,18 @@ import { roomView } from '#lib/test-support/room-views.js';
 import {
   copyRoomLink,
   existingChatPath,
+  homePathFor,
   joinVia,
   jumpRoomPath,
   matrixLinkPath,
   matrixEventUri,
   matrixToUrl,
   permalinkTarget,
+  railEntryHidden,
   roomSectionPath,
   setSidebarSpaceOrder,
   toRoute,
+  unspacedListPath,
 } from './permalink';
 
 function room(roomId: string, overrides: Partial<RoomListItemView> = {}): RoomListItemView {
@@ -352,6 +355,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   preferences.matrixLinkSelector = 'sable';
   preferences.matrixLinkCustom = '';
+  railShows({ home: false });
 });
 
 function linkCore(via: string[] | Error) {
@@ -518,3 +522,164 @@ test('a room under several spaces lands under the one highest in the sidebar', (
   );
   setSidebarSpaceOrder([]);
 });
+
+/** The settings of the three rail entries; an entry left out is shown. */
+function railShows(entries: { home: boolean; unspaced?: boolean; direct?: boolean }): void {
+  preferences.showHome = entries.home;
+  preferences.showUnspaced = entries.unspaced ?? true;
+  preferences.showDirect = entries.direct ?? true;
+}
+
+test.each([
+  [{ home: true }, { unspaced: false, direct: false }],
+  [
+    { home: true, unspaced: false },
+    { unspaced: true, direct: false },
+  ],
+  [
+    { home: true, direct: false },
+    { unspaced: false, direct: true },
+  ],
+  [
+    { home: true, unspaced: false, direct: false },
+    { unspaced: true, direct: true },
+  ],
+  [
+    { home: false, unspaced: false, direct: false },
+    { unspaced: false, direct: false },
+  ],
+])('with the rail entries set to %j, the hidden ones are %j', (entries, hidden) => {
+  railShows(entries);
+
+  expect({ unspaced: railEntryHidden('unspaced'), direct: railEntryHidden('direct') }).toEqual(
+    hidden
+  );
+});
+
+test('a direct room lands in Home while the rail hides the direct messages', () => {
+  const rooms = [room('!dm:example.org', { is_direct: true }), room('!general:example.org')];
+  railShows({ home: true, direct: false });
+
+  expect(roomSectionPath(rooms, '!dm:example.org', '$abc')).toBe(
+    '/home/!dm%3Aexample.org?event=%24abc'
+  );
+  expect(roomSectionPath(rooms, '!general:example.org')).toBe('/rooms/!general%3Aexample.org');
+});
+
+test('a room outside spaces lands in Home while the rail hides those rooms', () => {
+  const rooms = [room('!dm:example.org', { is_direct: true }), room('!general:example.org')];
+  railShows({ home: true, unspaced: false });
+
+  expect(roomSectionPath(rooms, '!general:example.org', '$abc')).toBe(
+    '/home/!general%3Aexample.org?event=%24abc'
+  );
+  expect(roomSectionPath(rooms, '!dm:example.org')).toBe('/direct/!dm%3Aexample.org');
+});
+
+test('a room the client has never seen lands in Home with its via servers', () => {
+  railShows({ home: true, unspaced: false });
+
+  expect(roomSectionPath([], '!missing:example.org', '$abc', ['a.example'])).toBe(
+    '/home/!missing%3Aexample.org?event=%24abc&via=a.example'
+  );
+});
+
+test('a room of a space lands under its space whatever the rail hides', () => {
+  const rooms = [
+    room('!space:example.org', {
+      room_kind: 'space',
+      space_children: [child('!inner:example.org')],
+    }),
+    room('!inner:example.org'),
+  ];
+  railShows({ home: true, unspaced: false, direct: false });
+
+  expect(roomSectionPath(rooms, '!inner:example.org')).toBe(
+    '/space/!space%3Aexample.org/!inner%3Aexample.org'
+  );
+  expect(roomSectionPath(rooms, '!space:example.org')).toBe('/space/!space%3Aexample.org/lobby');
+});
+
+test('rooms keep their own sections while Home is off, whatever the two entries are set to', () => {
+  const rooms = [room('!dm:example.org', { is_direct: true }), room('!general:example.org')];
+  railShows({ home: false, unspaced: false, direct: false });
+
+  expect(roomSectionPath(rooms, '!dm:example.org')).toBe('/direct/!dm%3Aexample.org');
+  expect(roomSectionPath(rooms, '!general:example.org')).toBe('/rooms/!general%3Aexample.org');
+});
+
+test('a permalink and a chat link open in Home what the rail no longer lists apart', () => {
+  const direct = room('!dm:example.org', {
+    is_direct: true,
+    direct_targets: ['@alice:example.org'],
+  });
+  railShows({ home: true, unspaced: false, direct: false });
+
+  expect(permalinkTarget([direct], encodeURIComponent('!dm:example.org'))).toEqual({
+    kind: 'room',
+    path: '/home/!dm%3Aexample.org',
+  });
+  expect(existingChatPath([direct], '@alice:example.org')).toBe('/home/!dm%3Aexample.org');
+});
+
+const at = (path: string) => new URL(path, 'https://sable.invalid');
+
+test.each([
+  [
+    'direct',
+    '/direct/!dm%3Aexample.org?event=%24abc#top',
+    '/home/!dm%3Aexample.org?event=%24abc#top',
+  ],
+  [
+    'unspaced',
+    '/rooms/%23general%3Aexample.org?timeline=events',
+    '/home/%23general%3Aexample.org?timeline=events',
+  ],
+  [
+    'unspaced',
+    '/rooms/!missing%3Aexample.org?via=a.example&via=b.example',
+    '/home/!missing%3Aexample.org?via=a.example&via=b.example',
+  ],
+  ['direct', '/direct', '/home'],
+  ['unspaced', '/rooms', '/home'],
+] as const)('under the hidden %s entry, %s is %s in Home', (entry, path, home) => {
+  railShows({ home: true, unspaced: false, direct: false });
+
+  expect(homePathFor(entry, at(path))).toBe(home);
+});
+
+test('a path stays where it is while the rail shows its entry', () => {
+  railShows({ home: true, unspaced: false });
+  expect(homePathFor('direct', at('/direct/!dm%3Aexample.org'))).toBeNull();
+
+  railShows({ home: true, direct: false });
+  expect(homePathFor('unspaced', at('/rooms/!general%3Aexample.org'))).toBeNull();
+
+  railShows({ home: false, unspaced: false, direct: false });
+  expect(homePathFor('direct', at('/direct/!dm%3Aexample.org'))).toBeNull();
+  expect(homePathFor('unspaced', at('/rooms/!general%3Aexample.org'))).toBeNull();
+});
+
+test('a path outside a hidden entry has no place in Home to move to', () => {
+  railShows({ home: true, unspaced: false, direct: false });
+
+  expect(homePathFor('direct', at('/home/!dm%3Aexample.org'))).toBeNull();
+  expect(homePathFor('direct', at('/directory'))).toBeNull();
+  expect(homePathFor('unspaced', at('/space/!space%3Aexample.org/lobby'))).toBeNull();
+});
+
+test.each([
+  [{ home: false }, '/rooms'],
+  [{ home: true }, '/rooms'],
+  [{ home: true, unspaced: false }, '/home'],
+  [{ home: false, unspaced: false }, '/rooms'],
+])(
+  'with the rail entries set to %j, the rooms outside spaces are listed at %s',
+  (entries, list) => {
+    railShows(entries);
+
+    expect(unspacedListPath()).toBe(list);
+    // Nothing moves on from that list, so the Android Back key can leave the app there.
+    expect(homePathFor('unspaced', at(list))).toBeNull();
+  }
+);

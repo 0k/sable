@@ -301,6 +301,34 @@ test.each([
   }
 );
 
+test('opened on creating a room, lists Home once the rail hides the rooms outside spaces', async () => {
+  const rooms = [
+    { ...space('!unspaced:example.org', 'Unspaced'), room_kind: 'text' },
+    { ...space('!dm:example.org', 'Alice'), room_kind: 'text', is_direct: true },
+  ];
+  const { client, emit } = fixtureCore(rooms as RoomListItemView[]);
+  await startRoomList(client);
+  emit(
+    sectionsUpdate([
+      sectionView('home', { rooms: ['!unspaced:example.org', '!dm:example.org'] }),
+      sectionView('unspaced', { rooms: ['!unspaced:example.org'] }),
+    ])
+  );
+  setPreference('showHome', true);
+  setPreference('showUnspaced', false);
+  onTestFinished(() => {
+    setPreference('showHome', false);
+    setPreference('showUnspaced', true);
+  });
+  visit('/create-room');
+  render(SidebarNav);
+  await tick();
+
+  expect(
+    Array.from(document.querySelectorAll('.room-row .room-name'), (node) => node.textContent)
+  ).toEqual(['Unspaced', 'Alice']);
+});
+
 test('adds an incoming unread DM to the navbar and removes it when read', async () => {
   const room: RoomListItemView = {
     ...space('!dm:example.org', 'Alice'),

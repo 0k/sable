@@ -16,8 +16,38 @@ import {
   matrixLinkParameters,
   parseMatrixLink,
 } from '#lib/rooms/matrix-link.js';
+import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { findRoomByPathId, roomPathParam, roomPathParamFromId } from './room-list.svelte';
+
+/** A rail entry whose rooms Home lists too, so a setting can hide it. */
+type HideableRailEntry = 'unspaced' | 'direct';
+
+/** The rail keeps both entries while Home is off: their rooms would have no list left. */
+export function railEntryHidden(entry: HideableRailEntry): boolean {
+  if (!preferences.showHome) return false;
+  return entry === 'direct' ? !preferences.showDirect : !preferences.showUnspaced;
+}
+
+/** The list holding the rooms outside spaces: their own, or Home once the rail hides it. */
+export function unspacedListPath(): string {
+  return resolve(railEntryHidden('unspaced') ? '/(app)/home' : '/(app)/rooms');
+}
+
+/**
+ * Where Home shows what `url` shows under a rail entry: the same room, query and fragment.
+ * `null` while the rail shows that entry, and for a `url` outside it.
+ */
+export function homePathFor(
+  entry: HideableRailEntry,
+  url: Pick<URL, 'pathname' | 'search' | 'hash'>
+): string | null {
+  const root = resolve(entry === 'direct' ? '/(app)/direct' : '/(app)/rooms');
+  const rest = url.pathname.slice(root.length);
+  const inside = url.pathname.startsWith(root) && (rest === '' || rest.startsWith('/'));
+  if (!inside || !railEntryHidden(entry)) return null;
+  return `${resolve('/(app)/home')}${rest}${url.search}${url.hash}`;
+}
 
 let sidebarOrder: readonly string[] = [];
 
@@ -66,7 +96,10 @@ function rootSpaceOf(
   );
 }
 
-/** Mirrors RoomNav's sectioning, so a permalink lands where the sidebar links. */
+/**
+ * Mirrors RoomNav's sectioning, so a permalink lands where the sidebar links. Home takes
+ * the rooms of an entry the rail hides.
+ */
 function sectionPath(
   rooms: readonly RoomListItemView[],
   room: RoomListItemView | undefined,
@@ -75,6 +108,8 @@ function sectionPath(
 ): string {
   if (room?.room_kind === 'space')
     return resolve('/(app)/space/[spaceId]/lobby', { spaceId: roomParam });
+  const home = resolve('/(app)/home/[roomId]', { roomId: roomParam });
+  if (room?.is_direct && railEntryHidden('direct')) return home;
   if (room?.is_direct) return resolve('/(app)/direct/[roomId]', { roomId: roomParam });
 
   const parentSpace = room ? rootSpaceOf(rooms, room.room_id, spaceOrder) : undefined;
@@ -87,6 +122,7 @@ function sectionPath(
 
   // An unknown room still resolves: the timeline reports the failure with more
   // context than a redirect to nowhere would.
+  if (railEntryHidden('unspaced')) return home;
   return resolve('/(app)/rooms/[roomId]', { roomId: roomParam });
 }
 
