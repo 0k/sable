@@ -1,0 +1,29 @@
+# The Linux app of Sable 0k (org.kalysto.sable), built by packaging/0k/build-linux.
+# It installs beside Sable: its own app ID, name, executable, package and desktop entry,
+# and it updates from github.com/0k/sable, never from Sable's releases.
+extends: file:./electron-builder.yml
+appId: org.kalysto.sable
+productName: Sable 0k
+extraMetadata:
+  desktopName: org.kalysto.sable.desktop
+  homepage: https://github.com/0k/sable
+  updateFeed: https://github.com/0k/sable/releases/latest/download/
+# Our versions (26.12.1-0k.6) would otherwise publish on a channel named "0k": the app reads
+# latest-linux.yml.
+detectUpdateChannel: false
+publish:
+  provider: generic
+  url: https://github.com/0k/sable/releases/latest/download
+# The schemes the app answers for an identifier other than Sable's (electron/src/deep-links.ts).
+protocols:
+  - name: Sable 0k
+    schemes:
+      - moe.sable.next
+      - matrix
+linux:
+  maintainer: Valentin Lab <valentin.lab@kalysto.org>
+  artifactName: sable-0k-${version}-${arch}.${ext}
+  executableName: sable-0k
+# No `target:` here: electron-builder adds it to the parent's list. build-linux names them.
+deb:
+  packageName: sable-0k
