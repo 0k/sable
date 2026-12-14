@@ -29,19 +29,25 @@
 </script>
 
 {#if showHeader}
-  <button type="button" class="line header" onclick={open}>
-    <ThreadIcon size={16} aria-hidden="true" />
+  <button type="button" class={['line', 'header', `layout-${preferences.layout}`]} onclick={open}>
+    <span class="avatar-slot"><ThreadIcon size={16} aria-hidden="true" /></span>
     <span class="text">{header}</span>
   </button>
 {/if}
-<button type="button" class={['line', { highlighted, unread }]} onclick={open}>
-  <Avatar
-    class="inline-thread-avatar"
-    size="tiny"
-    id={item.sender}
-    name={senderDisplayName(item)}
-    src={item.sender_avatar}
-  />
+<button
+  type="button"
+  class={['line', `layout-${preferences.layout}`, { highlighted, unread }]}
+  onclick={open}
+>
+  <span class="avatar-slot">
+    <Avatar
+      class="inline-thread-avatar"
+      size="tiny"
+      id={item.sender}
+      name={senderDisplayName(item)}
+      src={item.sender_avatar}
+    />
+  </span>
   <span class={['text', { mentioned: preferences.highlightMentions && item.mention !== 'none' }]}
     >{body}</span
   >
@@ -61,12 +67,31 @@
     display: flex;
     font: inherit;
     font-size: var(--font-size-small);
-    gap: var(--space-200);
     padding-block: var(--space-050);
-    padding-inline: calc(var(--page-gutter) + var(--avatar-size-small) + var(--timeline-row-gap))
-      var(--page-gutter);
+    padding-inline: 0 var(--page-gutter);
     text-align: start;
     width: 100%;
+  }
+
+  /* The avatar column of messages: the avatar or the icon ends where their
+     avatars end, and the text starts where theirs does. */
+  .avatar-slot {
+    display: flex;
+    flex: 0 0 var(--avatar-size-small);
+    justify-content: flex-end;
+    margin-inline-end: var(--timeline-row-gap);
+  }
+
+  /* Compact messages have no avatar column to follow. */
+  .line.layout-compact {
+    padding-inline-start: calc(
+      var(--page-gutter) + var(--avatar-size-small) + var(--timeline-row-gap)
+    );
+  }
+
+  .layout-compact .avatar-slot {
+    flex-basis: auto;
+    margin-inline-end: var(--space-200);
   }
 
   .header {
@@ -84,6 +109,7 @@
     content: '';
     flex: none;
     inline-size: 0.375rem;
+    margin-inline-start: var(--space-200);
   }
 
   .line:hover,
