@@ -2,7 +2,6 @@
   import IconContext from 'phosphor-svelte/lib/IconContext';
 
   import ArrowDownIcon from 'phosphor-svelte/lib/ArrowDownIcon';
-  import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
   import ArrowsLeftRightIcon from 'phosphor-svelte/lib/ArrowsLeftRightIcon';
   import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
   import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
@@ -174,11 +173,13 @@
     <Button
       variant="ghost"
       class="section-toggle"
+      data-no-button-motion
       aria-expanded={!closed}
       onclick={() => {
         onToggle(section.key);
       }}
     >
+      <span class={['caret', { closed }]} aria-hidden="true"><CaretDownIcon /></span>
       {#if section.space}
         <Avatar
           id={section.space.room_id}
@@ -191,7 +192,6 @@
       {:else}
         <span class="section-name">{i18n.t('nav.rooms')}</span>
       {/if}
-      <span class={['caret', { closed }]} aria-hidden="true"><CaretDownIcon /></span>
     </Button>
     {#if section.space}
       {const sectionSpace = $derived(section.space)}
@@ -345,6 +345,16 @@
               : undefined}
             {@attach editable ? dropTarget(roomId) : undefined}
           >
+            {#if joined}
+              <button
+                type="button"
+                class="room-open"
+                aria-label={label(child)}
+                onclick={() => {
+                  onOpen(child);
+                }}
+              ></button>
+            {/if}
             {#if editable}
               <span class="drag-handle" aria-hidden="true"><DotsSixVerticalIcon /></span>
             {/if}
@@ -387,18 +397,7 @@
               {/if}
             </div>
             <div class="room-actions">
-              {#if joined}
-                <IconButton
-                  variant="ghost"
-                  size="small"
-                  label={i18n.t('room.lobbyOpen')}
-                  onclick={() => {
-                    onOpen(child);
-                  }}
-                >
-                  <ArrowRightIcon class="mirror-rtl" />
-                </IconButton>
-              {:else if action}
+              {#if !joined && action}
                 <Button
                   size="small"
                   disabled={knocked.has(child.room_id)}
@@ -564,6 +563,7 @@
     flex: 1 1 10rem;
     font: inherit;
     gap: var(--space-300);
+    justify-content: flex-start;
     min-width: 0;
     padding: var(--space-200);
     text-align: start;
@@ -619,11 +619,32 @@
   }
 
   .room {
+    /* A row is hovered with the container hover: its buttons go one step further. */
+    --ghost-hover: var(--bg-container-active);
+
     align-items: center;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-400);
     padding: var(--space-300) var(--space-400);
+    position: relative;
+  }
+
+  /* Covers the row of a joined room, so a click anywhere on it opens the
+     room; the drag handle and the actions sit above it. */
+  .room-open {
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    inset: 0;
+    padding: 0;
+    position: absolute;
+    z-index: 1;
+  }
+
+  .room-open:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   .room + .room {
@@ -654,6 +675,8 @@
     display: inline-flex;
     flex: none;
     margin-inline-start: calc(-1 * var(--space-300));
+    position: relative;
+    z-index: 2;
   }
 
   .room:hover {
@@ -702,6 +725,8 @@
     color: var(--surface-var-container-line);
   }
 
+  /* The topic opens the room's full description: it sits above the button
+     that covers the row, as the picture does. */
   .room-topic {
     background: transparent;
     border: 0;
@@ -711,9 +736,11 @@
     min-width: 0;
     overflow: hidden;
     padding: 0;
+    position: relative;
     text-align: start;
     text-overflow: ellipsis;
     white-space: nowrap;
+    z-index: 2;
   }
 
   .room-topic:hover {
@@ -746,10 +773,14 @@
     flex: none;
     gap: var(--space-200);
     margin-inline-start: auto;
+    position: relative;
+    z-index: 2;
   }
 
   .room-avatar {
     display: inline-flex;
+    position: relative;
+    z-index: 2;
   }
 
   .section-failed {
