@@ -1,12 +1,18 @@
-import { expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { expect, onTestFinished, test } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { setLanguage } from '#lib/i18n.js';
 
-import { buildHierarchySections } from './space-hierarchy';
+import { buildHierarchySections, type HierarchyRoomView } from './space-hierarchy';
 import { sectionProps, space } from './lobby-section-fixtures';
 import SpaceLobbySection from './SpaceLobbySection.svelte';
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    emulateReducedMotion: (motion: 'reduce' | 'no-preference') => Promise<void>;
+  }
+}
 
 test('a long subspace name truncates instead of widening the lobby', async () => {
   await page.viewport(390, 800);
@@ -95,4 +101,97 @@ test('a long subspace join label moves under the subspace name instead of squeez
   } finally {
     await setLanguage('en');
   }
+});
+
+function joinedRoomSection() {
+  const child = {
+    ...space('!room:example.org', 'public', [], 'General'),
+    is_space: false,
+    topic: 'Where everyone talks',
+  };
+  const joined = ['!root:example.org', child.room_id];
+  const [section] = buildHierarchySections(
+    [space('!root:example.org', 'public', [child.room_id]), child],
+    '!root:example.org',
+    { joined }
+  );
+  return { section, joined };
+}
+
+test('a click anywhere on the row of a joined room opens it, under a hand cursor', async () => {
+  await page.viewport(900, 600);
+  const { section, joined } = joinedRoomSection();
+  const opened: string[] = [];
+  await render(
+    SpaceLobbySection,
+    sectionProps(section, joined, {
+      onOpen: (child: HierarchyRoomView) => {
+        opened.push(child.room_id);
+      },
+    })
+  );
+
+  const room = document.querySelector('.room') as HTMLElement;
+  for (const part of ['.room-label', '.room-topic', '.room-meta']) {
+    const box = (room.querySelector(part) as HTMLElement).getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + 2, box.top + box.height / 2) as HTMLElement;
+    expect(getComputedStyle(hit).cursor, part).toBe('pointer');
+  }
+  const box = room.getBoundingClientRect();
+  const blank = document.elementFromPoint(box.left + box.width * 0.6, box.top + box.height / 2);
+  (blank as HTMLElement).click();
+
+  expect(opened).toEqual(['!room:example.org']);
+});
+
+test('the options button of a hovered room row shows its own hover', async () => {
+  await page.viewport(900, 600);
+  const { section, joined } = joinedRoomSection();
+  await render(SpaceLobbySection, sectionProps(section, joined));
+
+  const room = document.querySelector('.room') as HTMLElement;
+  const options = room.querySelector('.room-menu-trigger') as HTMLElement;
+  await userEvent.hover(options);
+
+  await expect
+    .poll(() => getComputedStyle(options).backgroundColor)
+    .not.toBe(getComputedStyle(room).backgroundColor);
+  expect(getComputedStyle(options).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+});
+
+test('a subspace heading stays in place when hovered and pressed', async () => {
+  await commands.emulateReducedMotion('no-preference');
+  onTestFinished(async () => {
+    await commands.emulateReducedMotion('reduce');
+  });
+  await page.viewport(900, 600);
+  const [section] = buildHierarchySections(
+    [
+      space('!root:example.org', 'public', ['!sub:example.org']),
+      space('!sub:example.org', 'public', [], 'Projects'),
+    ],
+    '!root:example.org',
+    { joined: ['!root:example.org', '!sub:example.org'], keepEmpty: ['!sub:example.org'] }
+  );
+  await render(SpaceLobbySection, sectionProps(section, ['!root:example.org']));
+
+  const toggle = document.querySelector('.section-toggle') as HTMLElement;
+  await userEvent.hover(toggle);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(toggle.matches(':hover')).toBe(true);
+  expect(getComputedStyle(toggle).translate).toBe('none');
+
+  // Pressing it does not shrink it either; a test cannot hold a button pressed, so the
+  // pressed style is read from the stylesheet with the heading in that state.
+  const pressed = [...document.styleSheets]
+    .flatMap((sheet) => [...sheet.cssRules])
+    .flatMap((rule) => (rule instanceof CSSMediaRule ? [...rule.cssRules] : [rule]))
+    .filter(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule &&
+        rule.selectorText.includes(':active') &&
+        rule.style.scale !== ''
+    )
+    .filter((rule) => toggle.matches(rule.selectorText.replaceAll(':active', ':hover')));
+  expect(pressed.map((rule) => rule.selectorText)).toEqual([]);
 });

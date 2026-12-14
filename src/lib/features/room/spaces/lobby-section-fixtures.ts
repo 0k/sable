@@ -55,7 +55,6 @@ export function sectionProps(
     onToggle: noop,
     onVisible: noop,
     onOpen: noop,
-    onTopic: noop,
     onJoin: noop,
     onCopyLink: noop,
     onRemove: noop,

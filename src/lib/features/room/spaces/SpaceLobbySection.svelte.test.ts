@@ -17,7 +17,7 @@ function mount(
   room: HierarchyRoomView | null = null
 ) {
   const onJoin = vi.fn();
-  const onTopic = vi.fn();
+  const onOpen = vi.fn();
   const rooms = [
     space('!root:example.org', 'public', room ? [room.room_id] : ['!sub:example.org']),
     room ?? space('!sub:example.org', joinRule, []),
@@ -31,27 +31,58 @@ function mount(
     sectionProps(section, joinedIds, {
       ...rights,
       closed: room === null,
-      onTopic,
+      onOpen,
       onJoin,
       joinedSpace: joinedIds.includes('!sub:example.org'),
     })
   );
-  return { onJoin, onTopic, user: userEvent.setup() };
+  return { onJoin, onOpen, user: userEvent.setup() };
 }
 
-test('a room topic opens its full description', async () => {
-  const room = {
+function topicRoom(): HierarchyRoomView {
+  return {
     ...space('!room:example.org', 'public', []),
     is_space: false,
     name: 'Room',
     topic: 'A long description',
   };
-  const { onJoin, onTopic, user } = mount('public', ['!root:example.org'], {}, room);
+}
 
-  await user.click(screen.getByRole('button', { name: 'A long description' }));
+test('a room topic is plain text, not something to click', () => {
+  mount('public', ['!root:example.org', '!room:example.org'], {}, topicRoom());
 
-  expect(onTopic).toHaveBeenCalledWith(expect.objectContaining({ room_id: '!room:example.org' }));
+  expect(screen.getByText('A long description').closest('button')).toBeNull();
+});
+
+test('a joined room opens from its row, which has no arrow of its own', async () => {
+  const { onOpen, onJoin, user } = mount(
+    'public',
+    ['!root:example.org', '!room:example.org'],
+    {},
+    topicRoom()
+  );
+
+  expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Room' }));
+
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ room_id: '!room:example.org' }));
   expect(onJoin).not.toHaveBeenCalled();
+});
+
+test('a room not joined yet only offers to join, its row opens nothing', () => {
+  mount('public', ['!root:example.org'], {}, topicRoom());
+
+  expect(screen.queryByRole('button', { name: 'Room' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Join' })).toBeInTheDocument();
+});
+
+test('a subspace header starts with its fold arrow, then its name', () => {
+  mount('public', ['!root:example.org']);
+
+  const toggle = document.querySelector('.section-toggle') as HTMLElement;
+  const parts = [...toggle.children].map((child) => child.className);
+  expect(parts[0]).toContain('caret');
+  expect(parts.findIndex((name) => name.includes('section-name'))).toBeGreaterThan(0);
 });
 
 test.each([false, true])('only a public child can be managed (private: %s)', async (isPrivate) => {

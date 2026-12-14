@@ -44,6 +44,7 @@
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
   import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
+  import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import { toasts } from '#lib/ui/toasts.svelte.js';
@@ -120,7 +121,6 @@
   let addKind = $state<AddExistingKind>('rooms');
   let failed = $derived(hierarchy.failed);
   let topicOpen = $state(false);
-  let topicRoom = $state.raw<HierarchyRoomView | null>(null);
   let joinAllOn = $state(false);
   const joinQueue = new JoinQueue((roomId, error) => {
     console.warn('[sable lobby] join failed', error);
@@ -700,92 +700,93 @@
             {/snippet}
           </Tooltip>
         {/if}
-        <IconButton
-          variant="ghost"
-          size="small"
+        {#if canManage}
+          {@const managed = space}
+          <ActionMenu label={i18n.t('nav.newMenu')}>
+            {#snippet trigger({ props })}
+              <PanelHeaderButton {...props} class="selection-open" label={i18n.t('nav.newMenu')}>
+                <PlusIcon />
+              </PanelHeaderButton>
+            {/snippet}
+            <IconContext values={{ 'aria-hidden': 'true', size: 16 }}>
+              <ActionMenuItem
+                onSelect={() => {
+                  void goto(
+                    resolve('/(app)/space/[spaceId]/create-room', {
+                      spaceId: roomPathParam(managed, roomList.rooms),
+                    })
+                  );
+                }}
+              >
+                <PlusIcon />{i18n.t('nav.createRoomInSpace')}
+              </ActionMenuItem>
+              <ActionMenuItem
+                onSelect={() => {
+                  void goto(
+                    resolve('/(app)/space/[spaceId]/create-space', {
+                      spaceId: roomPathParam(managed, roomList.rooms),
+                    })
+                  );
+                }}
+              >
+                <UsersThreeIcon />{i18n.t('nav.createSubspace')}
+              </ActionMenuItem>
+              <ActionMenuItem
+                onSelect={() => {
+                  addKind = 'rooms';
+                  addOpen = true;
+                }}
+              >
+                <HashIcon />{i18n.t('room.lobbyAddExistingRooms')}
+              </ActionMenuItem>
+              <ActionMenuItem
+                onSelect={() => {
+                  addKind = 'spaces';
+                  addOpen = true;
+                }}
+              >
+                <SquaresFourIcon />{i18n.t('room.lobbyAddExistingSpaces')}
+              </ActionMenuItem>
+            </IconContext>
+          </ActionMenu>
+        {/if}
+        <PanelHeaderButton
           label={i18n.t('room.menuLabel')}
           onclick={(event) => {
             openOptions(event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
           }}
         >
           <DotsThreeVerticalIcon />
-        </IconButton>
+        </PanelHeaderButton>
       </div>
     {/if}
-    <Avatar
-      id={spaceId}
-      src={space?.display_avatar_url ?? null}
-      openable={true}
-      name={space?.name ?? ''}
-      size="large"
-      uniform
-      autoplay
-    />
-    <h1>{space?.name ?? i18n.t('nav.space')}</h1>
-    {#if space?.topic}
-      <button
-        type="button"
-        class="topic"
-        onclick={() => {
-          topicRoom = null;
-          topicOpen = true;
-        }}
-      >
-        <span class="topic-text">{space.topic}</span>
-      </button>
-    {/if}
+    <div class="hero-title">
+      <Avatar
+        id={spaceId}
+        src={space?.display_avatar_url ?? null}
+        openable={true}
+        name={space?.name ?? ''}
+        size="large"
+        uniform
+        autoplay
+      />
+      <div class="hero-text">
+        <h1>{space?.name ?? i18n.t('nav.space')}</h1>
+        {#if space?.topic}
+          <button
+            type="button"
+            class="topic"
+            onclick={() => {
+              topicOpen = true;
+            }}
+          >
+            <span class="topic-text">{space.topic}</span>
+          </button>
+        {/if}
+      </div>
+    </div>
     {#if canManage && space}
       {@const managed = space}
-      <div class="hero-actions">
-        <ActionMenu label={i18n.t('common.add')}>
-          {#snippet trigger({ props })}
-            <Button {...props} variant="primary" size="small" class="hero-action">
-              <PlusIcon />
-              {i18n.t('common.add')}
-            </Button>
-          {/snippet}
-          <IconContext values={{ 'aria-hidden': 'true', size: 16 }}>
-            <ActionMenuItem
-              onSelect={() => {
-                void goto(
-                  resolve('/(app)/space/[spaceId]/create-room', {
-                    spaceId: roomPathParam(managed, roomList.rooms),
-                  })
-                );
-              }}
-            >
-              <PlusIcon />{i18n.t('nav.createRoomInSpace')}
-            </ActionMenuItem>
-            <ActionMenuItem
-              onSelect={() => {
-                void goto(
-                  resolve('/(app)/space/[spaceId]/create-space', {
-                    spaceId: roomPathParam(managed, roomList.rooms),
-                  })
-                );
-              }}
-            >
-              <UsersThreeIcon />{i18n.t('nav.createSubspace')}
-            </ActionMenuItem>
-            <ActionMenuItem
-              onSelect={() => {
-                addKind = 'rooms';
-                addOpen = true;
-              }}
-            >
-              <HashIcon />{i18n.t('room.lobbyAddExistingRooms')}
-            </ActionMenuItem>
-            <ActionMenuItem
-              onSelect={() => {
-                addKind = 'spaces';
-                addOpen = true;
-              }}
-            >
-              <SquaresFourIcon />{i18n.t('room.lobbyAddExistingSpaces')}
-            </ActionMenuItem>
-          </IconContext>
-        </ActionMenu>
-      </div>
       {#if addOpen}
         <AddExistingDialog
           bind:open={addOpen}
@@ -881,10 +882,6 @@
         onToggle={toggle}
         onVisible={(key) => visibleLevels.add(key)}
         onOpen={open}
-        onTopic={(child: HierarchyRoomView) => {
-          topicRoom = child;
-          topicOpen = true;
-        }}
         onJoin={(
           child: HierarchyRoomView,
           via: readonly string[],
@@ -931,30 +928,10 @@
 
 <DialogFrame bind:open={topicOpen} variant="verification" label={i18n.t('room.lobbyTopicTitle')}>
   <div class="dialog-body topic-dialog">
-    {#if topicRoom}
-      <div class="topic-room">
-        <Avatar id={topicRoom.room_id} src={topicRoom.avatar_url} name={label(topicRoom)} />
-        <div class="topic-room-text">
-          <h2>{label(topicRoom)}</h2>
-          {#if topicRoom.canonical_alias}<span>{topicRoom.canonical_alias}</span>{/if}
-          <span class="topic-room-meta">
-            {#if topicRoom.num_joined_members !== null}
-              <span>{i18n.t('room.lobbyMembers', { count: topicRoom.num_joined_members })}</span>
-            {/if}
-            {#if topicRoom.join_rule !== 'unknown'}
-              <span>{i18n.t(`room.joinRule.${topicRoom.join_rule}`)}</span>
-            {/if}
-          </span>
-        </div>
-      </div>
-    {:else}
-      <h2>{space?.name ?? i18n.t('nav.space')}</h2>
-    {/if}
+    <h2>{space?.name ?? i18n.t('nav.space')}</h2>
     <div class="topic-full" {@attach scrollHint}>
       <FormattedBody
-        html={topicRoom
-          ? topicToHtml(topicRoom.topic ?? '')
-          : (space?.topic_html ?? topicToHtml(space?.topic ?? ''))}
+        html={space?.topic_html ?? topicToHtml(space?.topic ?? '')}
         onMatrixLink={openTopicLink}
       />
     </div>
@@ -1012,46 +989,68 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* One row: the back button on a phone, the avatar with the name and the topic
+     beside it, then the + and options buttons; the join actions wrap below. */
   .hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    padding: var(--space-500) 0 var(--space-100);
-    position: relative;
-    text-align: center;
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-200) var(--space-300);
+    padding: var(--space-300) 0 var(--space-100);
     -webkit-touch-callout: none;
     user-select: none;
   }
 
+  .hero-title {
+    align-items: center;
+    display: flex;
+    flex: 1 1 0;
+    gap: var(--space-300);
+    min-width: 0;
+    order: 1;
+  }
+
+  /* A space picture opens in the media viewer through a button that fills its
+     parent: here it keeps the size of the picture. */
+  .hero-title :global(.avatar-button) {
+    flex: none;
+    width: auto;
+  }
+
+  .hero-text {
+    display: grid;
+    gap: var(--space-100);
+    min-width: 0;
+  }
+
   .mobile-back-menu {
-    inset-inline-start: 0;
-    position: absolute;
-    top: var(--space-300);
+    order: 0;
   }
 
   .hero-menu {
-    inset-inline-end: 0;
-    position: absolute;
-    top: var(--space-300);
+    align-items: center;
+    display: flex;
+    gap: var(--space-100);
+    order: 2;
   }
 
   .join-all {
     align-items: center;
     color: var(--surface-var-on-container);
     display: flex;
+    flex-basis: 100%;
     flex-wrap: wrap;
     font-size: var(--font-size-small);
     gap: var(--space-200);
-    justify-content: center;
-    margin-top: var(--space-300);
+    order: 3;
   }
 
   .hero-actions {
     display: flex;
+    flex-basis: 100%;
     flex-wrap: wrap;
     gap: var(--space-200);
-    justify-content: center;
-    margin-top: var(--space-300);
+    order: 3;
   }
 
   :global(.hero-action) {
@@ -1069,7 +1068,7 @@
   h1 {
     font-size: var(--font-size-heading);
     line-height: var(--line-height-heading);
-    margin: var(--space-300) 0 0;
+    margin: 0;
     overflow-wrap: anywhere;
   }
 
@@ -1080,10 +1079,10 @@
     cursor: pointer;
     display: block;
     font: inherit;
-    margin: var(--space-200) 0 0;
+    margin: 0;
     max-width: 48ch;
     padding: 0;
-    text-align: center;
+    text-align: start;
   }
 
   .topic-text {
@@ -1114,32 +1113,6 @@
     font-size: var(--font-size-heading);
     line-height: 1.3;
     margin: 0;
-  }
-
-  .topic-room {
-    align-items: center;
-    display: flex;
-    gap: var(--space-300);
-    min-width: 0;
-  }
-
-  .topic-room-text {
-    color: var(--surface-var-on-container);
-    display: grid;
-    font-size: var(--font-size-small);
-    gap: var(--space-050);
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .topic-room-text h2 {
-    color: var(--surface-on-container);
-  }
-
-  .topic-room-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-050) var(--space-300);
   }
 
   .topic-full {
