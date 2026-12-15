@@ -21,7 +21,7 @@ import { roomSpaces as spacesOfRooms } from '#lib/model/model.js';
 import type { CoreClient } from '#lib/core/client.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
-import { ungroupedFavourites } from './favourite-grouping.svelte.js';
+import { ungroupedFavouriteLists } from './favourite-grouping.svelte.js';
 import { quietRooms, shownRooms } from './quiet-rooms.svelte.js';
 import { spaceSorts } from './space-sorts.svelte.js';
 import {
@@ -39,7 +39,7 @@ export function roomListOptions(): RoomListOptionsView {
     direct_sort: preferences.directSort,
     space_sort: preferences.spaceSort,
     space_sorts: spaceSorts(),
-    ungrouped_favourites: ungroupedFavourites(),
+    ungrouped_favourites: ungroupedFavouriteLists(),
     subspace_depth: Number(preferences.subspaceHierarchyLimit),
     badge_default_direct: preferences.badgeDefaultDirect,
     badge_default_group: preferences.badgeDefaultGroup,

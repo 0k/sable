@@ -14,9 +14,14 @@ import type {
   RoomUnreadView,
 } from '#src/generated/protocol';
 
+import { setGroupsFavourites } from '#lib/rooms/favourite-grouping.svelte.js';
 import { adoptQuietRooms, setUnreadDot } from '#lib/rooms/quiet-rooms.svelte.js';
 import { roomNotifications, roomUnread } from '#lib/rooms/unread.js';
-import { setPreference } from '#lib/settings/preferences.svelte.js';
+import {
+  applyDeploymentDefaults,
+  preferences,
+  setPreference,
+} from '#lib/settings/preferences.svelte.js';
 import { bannerChanged } from '#lib/features/room/room-banner.svelte.js';
 import { mediaViewerState } from '#lib/ui/media/media-viewer-state.svelte.js';
 
@@ -97,6 +102,7 @@ import {
 } from '#lib/test-support/room-sections.js';
 import { restoredRoomPath } from '#lib/rooms/last-room.js';
 import { SpaceSidebar } from '#lib/spaces/sidebar-layout.svelte.js';
+import { sectionClosed, toggleSection } from './closed-sections.svelte.js';
 import RoomNavHarness from './RoomNavHarness.test.svelte';
 import { visibleRoomSection } from './visible-rooms.svelte.js';
 
@@ -1943,4 +1949,278 @@ test('a space can hide bridge badges on its rooms for every member', async () =>
   expect(screen.queryByRole('img', { name: 'nav.bridgedFrom:Discord' })).toBeNull();
   core.rpc.room_state.event.mockReset();
   core.rpc.room_state.event.mockResolvedValue(null);
+});
+
+/** The room names of the list and the periods marked between them, from top to bottom. */
+function listedRows(): string[] {
+  return Array.from(
+    document.querySelectorAll('.room-list .time-separator, .room-list .room-row .room-name')
+  ).map((node) => node.textContent.trim());
+}
+
+const roomsHeading = () => screen.queryByRole('treeitem', { name: 'nav.rooms' });
+const sortButton = () => screen.queryByRole('button', { name: /^nav\.sortRooms/ });
+
+/** Folds the "Rooms" group, as its heading does in any list. */
+function foldRooms(): void {
+  if (!sectionClosed('rooms')) toggleSection('rooms');
+  onTestFinished(() => {
+    if (sectionClosed('rooms')) toggleSection('rooms');
+  });
+}
+
+function withoutHomeSetting(key: 'showHomeRoomsHeading' | 'showHomeSort'): void {
+  setPreference(key, false);
+  onTestFinished(() => {
+    setPreference(key, true);
+  });
+}
+
+test('Home has its "Rooms" heading, its sort choice and no period mark until its settings say otherwise', async () => {
+  roomsFixture.rooms = [
+    makeRoom({ room_id: '!a:example.org', name: 'Alpha', latest_event: latest('hi', Date.now()) }),
+  ];
+  await mountNav();
+
+  expect(roomsHeading()).toBeInTheDocument();
+  expect(sortButton()).toBeInTheDocument();
+  expect(row('Alpha')).toHaveAttribute('aria-level', '2');
+  expect(listedRows()).toEqual(['Alpha']);
+});
+
+test('without its "Rooms" heading, Home is one list that nothing folds', async () => {
+  withoutHomeSetting('showHomeRoomsHeading');
+  foldRooms();
+  roomsFixture.rooms = [
+    makeRoom({ room_id: '!a:example.org', name: 'Alpha' }),
+    makeRoom({ room_id: '!b:example.org', name: 'Beta' }),
+  ];
+  await mountNav();
+
+  expect(roomsHeading()).toBeNull();
+  expect(document.querySelector('.rooms-heading')).toBeNull();
+  expect(roomNames()).toEqual(['Alpha', 'Beta']);
+  expect(row('Alpha').closest('.room-row-wrap')).not.toHaveClass('closed-row');
+  expect(row('Beta').closest('.room-row-wrap')).not.toHaveClass('closed-row');
+  expect(row('Alpha')).toHaveAttribute('aria-level', '1');
+});
+
+test('the "Rooms" heading of Home stays while a Favourites group shows above it', async () => {
+  withoutHomeSetting('showHomeRoomsHeading');
+  roomsFixture.rooms = [
+    makeRoom({ room_id: '!starred:example.org', name: 'Starred', tags: ['favourite'] }),
+    makeRoom({ room_id: '!busy:example.org', name: 'Busy' }),
+  ];
+  listSections(
+    sectionView('home', { favourites: ['!starred:example.org'], rooms: ['!busy:example.org'] })
+  );
+  await mountNav();
+
+  expect(
+    Array.from(document.querySelectorAll('.rooms-heading-label')).map((node) => node.textContent)
+  ).toEqual(['nav.favourites', 'nav.rooms']);
+  expect(row('Busy')).toHaveAttribute('aria-level', '2');
+});
+
+test('without its sort choice, Home offers no way to sort its list and keeps the order it has', async () => {
+  withoutHomeSetting('showHomeSort');
+  setPreference('roomSort', 'name-asc');
+  roomsFixture.rooms = [makeRoom({ room_id: '!a:example.org', name: 'Alpha' })];
+  const expanded = await mountNav();
+
+  expect(sortButton()).toBeNull();
+  expanded.unmount();
+
+  await mountNav({ collapsed: true });
+  await user.click(screen.getByRole('button', { name: 'nav.listOptions' }));
+
+  expect(await screen.findByRole('menuitem', { name: /common\.markAsRead/ })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: /nav\.sortRooms/ })).toBeNull();
+  expect(preferences.roomSort).toBe('name-asc');
+});
+
+test.each([
+  ['the rooms outside spaces', '/rooms', {}, 'nav.rooms', 'nav.listOptions'],
+  ['the direct messages', '/direct', {}, 'nav.chats', 'nav.listOptions'],
+  [
+    'a space',
+    '/space/!root%3Aexample.org',
+    { spaceId: '!root:example.org' },
+    'nav.rooms',
+    'nav.spaceListOptions',
+  ],
+])(
+  'the list of %s keeps its heading and its sort choice without those of Home',
+  async (_, path, params, heading, menu) => {
+    withoutHomeSetting('showHomeRoomsHeading');
+    withoutHomeSetting('showHomeSort');
+    visit(path, params);
+    roomsFixture.rooms = [
+      makeRoom({ room_id: '!root:example.org', name: 'Root', room_kind: 'space' }),
+      makeRoom({ room_id: '!a:example.org', name: 'Alpha' }),
+    ];
+    listSections(
+      ...['unspaced', 'direct', '!root:example.org'].map((key) =>
+        sectionView(key, { rooms: ['!a:example.org'] })
+      )
+    );
+    const expanded = await mountNav();
+
+    expect(screen.getByRole('treeitem', { name: heading })).toBeInTheDocument();
+    expect(sortButton()).toBeInTheDocument();
+    expect(row('Alpha')).toHaveAttribute('aria-level', '2');
+    expanded.unmount();
+
+    await mountNav({ collapsed: true });
+    await user.click(screen.getByRole('button', { name: menu }));
+
+    expect(await screen.findByRole('menuitem', { name: /nav\.sortRooms/ })).toBeInTheDocument();
+  }
+);
+
+test('the menu of Home’s list groups its favourites, starting from what the deployment decides', async () => {
+  applyDeploymentDefaults({ groupFavouritesInHome: false });
+  onTestFinished(() => {
+    applyDeploymentDefaults({});
+    setGroupsFavourites('home', true);
+  });
+  roomsFixture.rooms = [makeRoom({ room_id: '!a:example.org', name: 'Alpha' })];
+  await mountNav();
+
+  await user.click(screen.getByRole('button', { name: 'nav.listOptions' }));
+  const group = await screen.findByRole('menuitemcheckbox', { name: 'nav.groupFavourites' });
+
+  expect(group).toHaveAttribute('aria-checked', 'false');
+
+  await user.click(group);
+
+  expect(group).toHaveAttribute('aria-checked', 'true');
+  expect(preferences.groupFavouritesInHome).toBe(true);
+});
+
+/** Turns the period marks of Home on, at a given time of a calendar in UTC whose weeks begin on Monday. */
+function markHomePeriods(now: string): void {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  vi.setSystemTime(new Date(now));
+  setPreference('timeZone', 'UTC');
+  setPreference('weekStartDay', 'monday');
+  setPreference('showHomeTimeSeparators', true);
+  onTestFinished(() => {
+    vi.useRealTimers();
+    setPreference('timeZone', 'auto');
+    setPreference('weekStartDay', 'system');
+    setPreference('showHomeTimeSeparators', false);
+  });
+}
+
+function activeRoom(name: string, time: string | null): RoomListItemView {
+  return makeRoom({
+    room_id: `!${name.toLowerCase()}:example.org`,
+    name,
+    latest_event: time === null ? null : latest('hi', Date.parse(time)),
+  });
+}
+
+test('Home marks where each period begins down its list, when its setting says so', async () => {
+  markHomePeriods('2026-12-16T15:30:00Z');
+  roomsFixture.rooms = [
+    activeRoom('Now', '2026-12-16T15:10:00Z'),
+    activeRoom('Lunch', '2026-12-16T12:00:00Z'),
+    activeRoom('Morning', '2026-12-16T09:00:00Z'),
+    activeRoom('Evening', '2026-12-15T20:00:00Z'),
+    activeRoom('Monday', '2026-12-14T10:00:00Z'),
+    activeRoom('Old', '2019-05-02T10:00:00Z'),
+    activeRoom('Silent', null),
+  ];
+  await mountNav();
+
+  expect(listedRows()).toEqual([
+    'nav.periodLastHour',
+    'Now',
+    'common.today',
+    'Lunch',
+    'Morning',
+    'common.yesterday',
+    'Evening',
+    'nav.periodThisWeek',
+    'Monday',
+    'nav.periodEarlier',
+    'Old',
+    'Silent',
+  ]);
+});
+
+test('a period mark is no row of the list: the rooms keep their place in it and the arrow keys pass it', async () => {
+  markHomePeriods('2026-12-16T15:30:00Z');
+  roomsFixture.rooms = [
+    activeRoom('Now', '2026-12-16T15:10:00Z'),
+    activeRoom('Morning', '2026-12-16T09:00:00Z'),
+    activeRoom('Evening', '2026-12-15T20:00:00Z'),
+  ];
+  await mountNav();
+  const tree = screen.getByRole('tree', { name: 'nav.rooms' });
+
+  expect(listedRows()).toHaveLength(6);
+  expect(within(tree).getAllByRole('treeitem')).toEqual([
+    roomsHeading(),
+    row('Now'),
+    row('Morning'),
+    row('Evening'),
+  ]);
+  expect(row('Morning')).toHaveAttribute('aria-posinset', '2');
+  expect(row('Evening')).toHaveAttribute('aria-posinset', '3');
+  expect(row('Evening')).toHaveAttribute('aria-setsize', '3');
+
+  row('Now').focus();
+  await user.keyboard('{ArrowDown}');
+  expect(row('Morning')).toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(row('Evening')).toHaveFocus();
+  await user.keyboard('{ArrowUp}');
+  expect(row('Morning')).toHaveFocus();
+});
+
+test('a room leaves the last hour as time passes', async () => {
+  markHomePeriods('2026-12-16T15:30:00Z');
+  roomsFixture.rooms = [activeRoom('Recent', '2026-12-16T15:00:00Z')];
+  await mountNav();
+
+  expect(listedRows()).toEqual(['nav.periodLastHour', 'Recent']);
+
+  vi.advanceTimersByTime(31 * 60_000);
+  await tick();
+
+  expect(listedRows()).toEqual(['common.today', 'Recent']);
+});
+
+test.each([
+  ['Home under another order than recent activity', '/home', 'unread-first', {}],
+  ['the rooms outside spaces', '/rooms', 'recent', {}],
+  ['the direct messages', '/direct', 'recent', {}],
+  ['a collapsed Home', '/home', 'recent', { collapsed: true }],
+] as const)('no period is marked in %s', async (_, path, sort, props) => {
+  markHomePeriods('2026-12-16T15:30:00Z');
+  setPreference('roomSort', sort);
+  visit(path);
+  roomsFixture.rooms = [
+    activeRoom('Now', '2026-12-16T15:10:00Z'),
+    activeRoom('Evening', '2026-12-15T20:00:00Z'),
+  ];
+  await mountNav(props);
+
+  expect(document.querySelectorAll('.room-list .room-row')).toHaveLength(2);
+  expect(document.querySelector('.time-separator')).toBeNull();
+});
+
+test('a folded "Rooms" group of Home marks no period', async () => {
+  markHomePeriods('2026-12-16T15:30:00Z');
+  foldRooms();
+  roomsFixture.rooms = [
+    activeRoom('Now', '2026-12-16T15:10:00Z'),
+    activeRoom('Evening', '2026-12-15T20:00:00Z'),
+  ];
+  await mountNav();
+
+  expect(roomsHeading()).toHaveAttribute('aria-expanded', 'false');
+  expect(document.querySelector('.time-separator')).toBeNull();
 });

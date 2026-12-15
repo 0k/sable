@@ -5,6 +5,7 @@ import { render } from 'vitest-browser-svelte';
 import type { NotificationModeView, RoomListItemView } from '#src/generated/protocol';
 
 import { roomNotifications, roomUnread } from '#lib/rooms/unread.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { expectNoA11yViolations, ICONS_HIDDEN_BY_LAYOUT } from '#lib/test-support/a11y.js';
 import { visit } from '#lib/test-support/app-state.js';
 import { roomView, spaceChild } from '#lib/test-support/room-views.js';
@@ -662,4 +663,118 @@ test('a row too narrow cuts the space of a namesake, and the room name only afte
   expect(cutName.space.getBoundingClientRect().left).toBeGreaterThanOrEqual(
     cutName.name.getBoundingClientRect().right
   );
+});
+
+const PRESENT = '2026-12-16T15:30:00Z';
+
+/** Home with the periods of its rooms marked, at `PRESENT` on a calendar in UTC whose weeks begin on Monday. */
+function markHomePeriods(): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(PRESENT));
+  setPreference('timeZone', 'UTC');
+  setPreference('weekStartDay', 'monday');
+  setPreference('showHomeTimeSeparators', true);
+  onTestFinished(() => {
+    vi.useRealTimers();
+    setPreference('timeZone', 'auto');
+    setPreference('weekStartDay', 'system');
+    setPreference('showHomeTimeSeparators', false);
+  });
+}
+
+/** Rooms from the most recent: one every twenty minutes back from `PRESENT`, then some from years ago. */
+function roomsOverTime(count: number): void {
+  roomsFixture.rooms = Array.from({ length: count }, (_, index) => {
+    const { latest_event: latest, ...summary } = room({
+      room_id: `!r${String(index)}:example.org`,
+      name: `Room ${String(index)}`,
+    });
+    const timestamp =
+      index < 600
+        ? Date.parse(PRESENT) - index * 20 * 60_000
+        : Date.parse('2019-01-01T00:00:00Z') - index;
+    return { ...summary, latest_event: latest && { ...latest, timestamp } };
+  });
+}
+
+const periodMarks = () => [...document.querySelectorAll<HTMLElement>('.room-list .time-separator')];
+const markNames = () => periodMarks().map((mark) => mark.textContent.trim());
+
+test('a long list of Home marks its periods between its rooms, and still mounts only the rows near the viewport', async () => {
+  markHomePeriods();
+  roomsOverTime(1000);
+  await mountNav({ height: 400 });
+  const scroller = document.querySelector<HTMLElement>('.room-nav-content');
+  if (!scroller) throw new Error('the room list scroller is not rendered');
+  const rows = () => document.querySelectorAll('.room-list .room-row-wrap');
+
+  await expect.poll(markNames).toEqual(['Last hour', 'Today']);
+  expect(rows().length).toBeLessThan(100);
+  expect(document.querySelector('[aria-posinset="1"]')?.getAttribute('aria-setsize')).toBe('1000');
+  const [, today] = periodMarks();
+  const above = today.parentElement?.previousElementSibling as HTMLElement;
+  const below = today.nextElementSibling as HTMLElement;
+  const list = today.closest('.room-list') as HTMLElement;
+
+  expect(above.textContent).toContain('Room 2');
+  expect(below.textContent).toContain('Room 3');
+  expect(today.getBoundingClientRect().top).toBeCloseTo(above.getBoundingClientRect().bottom, 0);
+  expect(today.getBoundingClientRect().bottom).toBeCloseTo(below.getBoundingClientRect().top, 0);
+  expect(today.getBoundingClientRect().left).toBe(list.getBoundingClientRect().left);
+  expect(today.getBoundingClientRect().width).toBe(list.getBoundingClientRect().width);
+  expect(today.getBoundingClientRect().height).toBeLessThan(below.getBoundingClientRect().height);
+  await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
+
+  // Yesterday begins at the 48th room.
+  scroller.scrollTop = 44 * 32;
+  await expect.poll(markNames).toContain('Yesterday');
+  const yesterday = periodMarks().find((mark) => mark.textContent.trim() === 'Yesterday');
+  expect(yesterday?.nextElementSibling?.textContent).toContain('Room 47');
+  expect(rows().length).toBeLessThan(100);
+
+  scroller.scrollTop = scroller.scrollHeight;
+  await expect.poll(() => document.body.textContent).toContain('Room 999');
+  expect(rows().length).toBeLessThan(100);
+  expect(markNames()).toEqual([]);
+});
+
+test('the keys that walk the list of Home pass its period marks, down to its last room', async () => {
+  markHomePeriods();
+  roomsOverTime(1000);
+  await mountShortNav();
+  await expect.poll(markNames).toEqual(['Last hour', 'Today']);
+
+  document.querySelector<HTMLElement>('.room-row')?.focus();
+  for (let step = 0; step < 5; step++) {
+    await userEvent.keyboard('{ArrowDown}');
+    await expect
+      .poll(() => document.activeElement?.getAttribute('aria-posinset'))
+      .toBe(String(step + 2));
+  }
+  expect(document.activeElement?.textContent).toContain('Room 5');
+
+  await userEvent.keyboard('{End}');
+
+  await expect.poll(() => document.activeElement?.getAttribute('aria-posinset')).toBe('1000');
+});
+
+test('a period mark reads as a divider: a small dimmed name, then a line up to the edge of the list', async () => {
+  markHomePeriods();
+  roomsOverTime(3);
+  await mountNav({ width: 18 });
+  await expect.poll(markNames).toEqual(['Last hour']);
+  const [mark] = periodMarks();
+  const name = mark.querySelector('span') as HTMLElement;
+  const roomName = document.querySelector('.room-list .room-row .room-name') as HTMLElement;
+  const avatar = document.querySelector('.room-list .room-row .room-avatar') as HTMLElement;
+  const line = getComputedStyle(mark, '::after');
+
+  expect(Number.parseFloat(getComputedStyle(name).fontSize)).toBeLessThan(
+    Number.parseFloat(getComputedStyle(roomName).fontSize)
+  );
+  expect(Number(getComputedStyle(name).opacity)).toBeLessThan(1);
+  expect(name.getBoundingClientRect().left).toBe(avatar.getBoundingClientRect().left);
+  expect(line.borderTopStyle).toBe('solid');
+  expect(Number.parseFloat(line.width)).toBeGreaterThan(mark.getBoundingClientRect().width / 2);
+  expect(mark.querySelector('svg, button')).toBeNull();
 });

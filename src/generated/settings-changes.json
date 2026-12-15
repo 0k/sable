@@ -5,6 +5,10 @@
       "advancedSettings",
       "showUnspaced",
       "showDirect",
+      "groupFavouritesInHome",
+      "showHomeRoomsHeading",
+      "showHomeSort",
+      "showHomeTimeSeparators",
       "showThreadLatestReply"
     ],
     "changed": []

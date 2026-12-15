@@ -95,6 +95,7 @@
     type SpaceTreeRoom,
     type SpaceTreeSpace,
   } from './space-tree.js';
+  import { momentOf, periodAbove } from './time-periods.js';
   import { unreadLabel } from './unread-label.js';
   import { overlayScrollbar } from '#lib/ui/overlay-scrollbar.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
@@ -348,7 +349,6 @@
 
   const roomListId = $props.id();
   const favouritesListId = `${roomListId}-favourites`;
-  let roomsClosed = $derived(sectionClosed('rooms'));
   let favouritesClosed = $derived(sectionClosed('favourites'));
 
   const SECTION_ICONS: Record<NavSectionKind, Component> = {
@@ -409,6 +409,34 @@
 
   let favourites = $derived(sectionRows(navSection?.favourites, false));
   let rooms = $derived(sectionRows(navSection?.rooms, true));
+  // Home can be drawn as one list: without its sort choice, and without its "Rooms" heading
+  // while no other group shows, which leaves nothing to fold.
+  let sortChoice = $derived(section !== 'home' || preferences.showHomeSort);
+  let roomsHeading = $derived(
+    section !== 'home' || preferences.showHomeRoomsHeading || favourites.length > 0
+  );
+  let roomsClosed = $derived(roomsHeading && sectionClosed('rooms'));
+  // Its rooms can also be told apart by the period of their latest event, which only follow
+  // each other down the list in the order of recent activity.
+  let marksPeriods = $derived(
+    section === 'home' &&
+      preferences.showHomeTimeSeparators &&
+      preferences.roomSort === 'recent' &&
+      !collapsed &&
+      !roomsClosed
+  );
+  let now = $state(Date.now());
+  let present = $derived(momentOf(now));
+  let latestEvents = $derived(rooms.map((row) => row.room?.latest_event));
+
+  $effect(() => {
+    if (!marksPeriods) return;
+    now = Date.now();
+    const clock = setInterval(() => (now = Date.now()), 60_000);
+    return () => {
+      clearInterval(clock);
+    };
+  });
   let sectionRooms = $derived([...favourites, ...rooms]);
   let invites = $derived(
     listedRooms(navSection?.invites).filter(
@@ -574,7 +602,7 @@
     <RoomListMenuItems
       {activeSpace}
       {favouriteView}
-      sortKey={collapsed ? sortKey : undefined}
+      sortKey={collapsed && sortChoice ? sortKey : undefined}
       markReadDisabled={!sectionUnread}
       onMarkRead={markSectionRead}
       onInvite={(room) => {
@@ -587,7 +615,9 @@
 
   {#snippet roomSortControl()}
     <RoomNavActions {pathname} {activeSpace} collapsed={false} layout="header" {onNavigate} />
-    <RoomListSortButton {sortKey} spaceId={activeSpace?.room_id ?? null} />
+    {#if sortChoice}
+      <RoomListSortButton {sortKey} spaceId={activeSpace?.room_id ?? null} />
+    {/if}
   {/snippet}
 
   {#snippet optionsButton(room: RoomListItemView, parentSpaceId: string | null)}
@@ -644,7 +674,7 @@
         <a
           {...props}
           role="treeitem"
-          aria-level={collapsed ? 1 : 2}
+          aria-level={collapsed || !roomsHeading ? 1 : 2}
           aria-setsize={position === undefined ? undefined : rooms.length}
           aria-posinset={position}
           draggable="false"
@@ -1006,7 +1036,7 @@
         </div>
       {/if}
 
-      {#if !collapsed}
+      {#if !collapsed && roomsHeading}
         <RoomListHeading
           label={listLabel}
           closed={roomsClosed}
@@ -1032,11 +1062,17 @@
               {@attach rowWindow.start}
             ></div>
             {#each windowedRooms as { index, item } (item.key)}
+              {@const period = marksPeriods ? periodAbove(latestEvents, index, present) : undefined}
               <div
                 class={['window-row', { 'closed-row': roomsClosed && !stillShownRow(item) }]}
                 data-index={index}
                 {@attach rowWindow.measure}
               >
+                {#if period}
+                  <div class="time-separator">
+                    <span class="group-heading-label">{i18n.t(period.label)}</span>
+                  </div>
+                {/if}
                 {@render navRoom(item, roomsClosed, index + 1)}
               </div>
             {/each}
@@ -1252,6 +1288,21 @@
     display: grid;
     justify-items: inherit;
     min-width: 0;
+  }
+
+  /* A period of the list: its name, then a line up to the edge. Not a heading, so no caret. */
+  .time-separator {
+    align-items: center;
+    display: flex;
+    gap: var(--space-200);
+    min-width: 0;
+    padding: var(--space-200) var(--space-200) var(--space-050);
+  }
+
+  .time-separator::after {
+    border-top: var(--border-width) solid var(--bg-container-line);
+    content: '';
+    flex: 1;
   }
 
   .empty-rooms {

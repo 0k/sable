@@ -137,14 +137,13 @@ describe('the settings of the rail entries above the spaces', () => {
     const { settingsCategories } = await import('./registry');
     const sidebar = settingsCategories.find((category) => category.id === 'sidebar');
     const rows = (sidebar?.items ?? [])
-      .slice(0, 4)
+      .slice(0, 3)
       .map((item) => [item.key, item.section, item.type, item.gatedBy ?? null]);
 
     expect(rows).toEqual([
       ['showHome', 'sidebar', 'boolean', null],
       ['showUnspaced', 'sidebar', 'boolean', 'showHome'],
       ['showDirect', 'sidebar', 'boolean', 'showHome'],
-      ['restoreLastRoom', 'sidebar', 'boolean', null],
     ]);
   });
 
@@ -163,5 +162,47 @@ describe('the settings of the rail entries above the spaces', () => {
     expect(kept('showHome')).toEqual({ type: 'boolean', account: true });
     expect(kept('showUnspaced')).toEqual(kept('showHome'));
     expect(kept('showDirect')).toEqual(kept('showHome'));
+  });
+});
+
+describe('the settings of the list of Home', () => {
+  const HOME_LIST = [
+    'groupFavouritesInHome',
+    'showHomeRoomsHeading',
+    'showHomeSort',
+    'showHomeTimeSeparators',
+  ] as const;
+
+  it('follow those of the rail entries, each a switch that needs no other', async () => {
+    const { settingsCategories } = await import('./registry');
+    const sidebar = settingsCategories.find((category) => category.id === 'sidebar');
+    const rows = (sidebar?.items ?? [])
+      .slice(3, 8)
+      .map((item) => [item.key, item.section, item.type, item.gatedBy ?? null]);
+
+    expect(rows).toEqual([
+      ...HOME_LIST.map((key) => [key, 'sidebar', 'boolean', null]),
+      ['restoreLastRoom', 'sidebar', 'boolean', null],
+    ]);
+  });
+
+  it('leave Home as it is until told otherwise, and are kept where the one of Home is', async () => {
+    const { DEFAULTS, preferenceSpecs } = await import('./definitions');
+    const kept = (key: string) => {
+      const {
+        key: _key,
+        default: _default,
+        ...scope
+      } = preferenceSpecs().find((spec) => spec.key === key) ?? {};
+      return scope;
+    };
+
+    expect(DEFAULTS).toMatchObject({
+      groupFavouritesInHome: true,
+      showHomeRoomsHeading: true,
+      showHomeSort: true,
+      showHomeTimeSeparators: false,
+    });
+    for (const key of HOME_LIST) expect(kept(key), key).toEqual(kept('showHome'));
   });
 });

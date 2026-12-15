@@ -678,6 +678,26 @@
           "type": "boolean",
           "default": true
         },
+        "groupFavouritesInHome": {
+          "title": "Group favourites in Home",
+          "type": "boolean",
+          "default": true
+        },
+        "showHomeRoomsHeading": {
+          "title": "Show the “Rooms” heading in Home",
+          "type": "boolean",
+          "default": true
+        },
+        "showHomeSort": {
+          "title": "Show the sort choice in Home",
+          "type": "boolean",
+          "default": true
+        },
+        "showHomeTimeSeparators": {
+          "title": "Time separators in Home",
+          "type": "boolean",
+          "default": false
+        },
         "restoreLastRoom": {
           "title": "Restore last viewed room",
           "type": "boolean",
@@ -2437,6 +2457,26 @@
           "title": "Show Direct messages",
           "type": "boolean",
           "default": true
+        },
+        "groupFavouritesInHome": {
+          "title": "Group favourites in Home",
+          "type": "boolean",
+          "default": true
+        },
+        "showHomeRoomsHeading": {
+          "title": "Show the “Rooms” heading in Home",
+          "type": "boolean",
+          "default": true
+        },
+        "showHomeSort": {
+          "title": "Show the sort choice in Home",
+          "type": "boolean",
+          "default": true
+        },
+        "showHomeTimeSeparators": {
+          "title": "Time separators in Home",
+          "type": "boolean",
+          "default": false
         },
         "restoreLastRoom": {
           "title": "Restore last viewed room",

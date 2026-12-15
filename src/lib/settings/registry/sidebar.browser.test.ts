@@ -17,6 +17,10 @@ afterEach(() => {
   setPreference('showHome', false);
   setPreference('showUnspaced', true);
   setPreference('showDirect', true);
+  setPreference('groupFavouritesInHome', true);
+  setPreference('showHomeRoomsHeading', true);
+  setPreference('showHomeSort', true);
+  setPreference('showHomeTimeSeparators', false);
   localStorage.removeItem('sable-preferences');
 });
 
@@ -44,3 +48,52 @@ test.each([
   await expect.element(toggle).not.toBeChecked();
   expect(preferences[key]).toBe(false);
 });
+
+test.each([
+  [
+    'Group favourites in Home',
+    'groupFavouritesInHome',
+    true,
+    'Shows the favourite rooms of Home in a group above the others. “Group favourites” in the menu of its list is the same choice.',
+  ],
+  [
+    'Show the “Rooms” heading in Home',
+    'showHomeRoomsHeading',
+    true,
+    'When off, a Home without a Favourites group is one list, with nothing to fold.',
+  ],
+  [
+    'Show the sort choice in Home',
+    'showHomeSort',
+    true,
+    'When off, Home keeps the order it has, which it shares with the rooms outside spaces.',
+  ],
+  [
+    'Time separators in Home',
+    'showHomeTimeSeparators',
+    false,
+    'Under “Recent activity”, marks where the last hour, today, yesterday and earlier periods begin.',
+  ],
+] as const)(
+  '"%s" is a switch of its own, whether Home is shown or not',
+  async (name, key, initial, hint) => {
+    const category = settingsCategories.find((entry) => entry.id === 'sidebar');
+    if (!category) throw new Error('the sidebar category is missing');
+    const screen = await render(SettingsCategorySections, { category });
+    const row = screen.getByRole('listitem').filter({ hasText: name });
+    const toggle = screen.getByRole('switch', { name });
+
+    await expect.element(toggle).toBeEnabled();
+    await (initial
+      ? expect.element(toggle).toBeChecked()
+      : expect.element(toggle).not.toBeChecked());
+    await expect.element(row.getByText(hint)).toBeVisible();
+
+    await userEvent.click(toggle);
+
+    await (initial
+      ? expect.element(toggle).not.toBeChecked()
+      : expect.element(toggle).toBeChecked());
+    expect(preferences[key]).toBe(!initial);
+  }
+);

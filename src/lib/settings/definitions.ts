@@ -357,6 +357,11 @@ const SETTINGS = {
   /** The rail entries Home can stand in for; see `railEntryHidden`. */
   showUnspaced: toggle(true, { account: true }),
   showDirect: toggle(true, { account: true }),
+  /** How the list of Home is drawn; every other list keeps its groups, heading and sort. */
+  groupFavouritesInHome: toggle(true, { account: true }),
+  showHomeRoomsHeading: toggle(true, { account: true }),
+  showHomeSort: toggle(true, { account: true }),
+  showHomeTimeSeparators: toggle(false, { account: true }),
   restoreLastRoom: toggle(true, { account: true }),
   showSearch: toggle(false, { account: true }),
   showUnreadCounts: toggle(true, { account: true }),
