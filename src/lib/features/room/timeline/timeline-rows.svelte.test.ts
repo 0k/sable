@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { expect, test } from 'vitest';
 
+import type { TimelineItemView } from '#src/generated/protocol';
+
+import { withRowFields } from './row-fixtures.js';
 import { timelineItem } from './test-items.js';
 import { TimelineRows } from './timeline-rows.svelte.js';
 
@@ -45,32 +48,81 @@ test('changing one item produces exactly one new entry', () => {
   expect(created[0].value.item.id).toBe('b');
 });
 
-test('inline thread headers restart after a different thread, a message, or a date divider', () => {
-  const { state, rows } = fixture();
-  const reply = (id: string, root: string, timestamp = 0) => ({
-    ...timelineItem(id, id, { timestamp }),
-    thread_root: root,
+const TWO_DAYS = 172_800_000;
+
+function reply(id: string, root: string, timestamp = 0): TimelineItemView {
+  return { ...timelineItem(id, id, { timestamp }), thread_root: root };
+}
+
+function readMarker(): TimelineItemView {
+  return withRowFields({
+    ...timelineItem('marker'),
+    event_id: null,
+    content: { kind: 'read_marker' },
   });
-  state.items = [
-    timelineItem('root'),
-    reply('a', '$root'),
-    reply('b', '$root'),
-    reply('c', '$other'),
-    reply('d', '$root'),
-    timelineItem('normal'),
-    reply('e', '$root'),
-    reply('f', '$root', 172_800_000),
-  ];
+}
+
+function nameChange(id: string): TimelineItemView {
+  return withRowFields({
+    ...timelineItem(id),
+    content: {
+      kind: 'profile_change',
+      user_id: '@alice:example.org',
+      display_name: { old: 'Alice', new: id },
+      avatar: null,
+    },
+  });
+}
+
+function sentBeforeJoining(id: string): TimelineItemView {
+  return withRowFields({
+    ...timelineItem(id),
+    content: { kind: 'unable_to_decrypt', reason: 'sent_before_we_joined', session_id: null },
+  });
+}
+
+/** The replies of threads whose line comes with a line quoting the first message of their thread. */
+function quoted(items: TimelineItemView[]): string[] {
+  const { state, rows } = fixture();
+  state.items = items;
+  return rows.entries.filter(({ value }) => value.threadRunStart).map(({ value }) => value.item.id);
+}
+
+test('replies right under the first message of their thread come without a line quoting it', () => {
+  expect(quoted([timelineItem('root'), reply('a', '$root'), reply('b', '$root')])).toEqual([]);
+});
+
+test('an event the timeline hides does not part a first message from its replies', () => {
+  expect(quoted([timelineItem('root'), nameChange('renamed'), reply('a', '$root')])).toEqual([]);
+});
+
+test('replies further down come with a line quoting the first message of their thread', () => {
   expect(
-    rows.entries.filter(({ value }) => value.item.event_id !== null).map(({ value }) => value)
-  ).toMatchObject([
-    { threadRunStart: false },
-    { threadRunStart: true },
-    { threadRunStart: false },
-    { threadRunStart: true },
-    { threadRunStart: true },
-    { threadRunStart: false },
-    { threadRunStart: true },
-    { threadRunStart: true },
-  ]);
+    quoted([
+      timelineItem('root'),
+      reply('a', '$root'),
+      reply('elsewhere', '$other'),
+      reply('b', '$root'),
+      timelineItem('message'),
+      reply('c', '$root'),
+      reply('d', '$root'),
+    ])
+  ).toEqual(['elsewhere', 'b', 'c']);
+});
+
+test('a new day brings the quoting line back, under the first message as between two replies', () => {
+  expect(quoted([timelineItem('root'), reply('a', '$root', TWO_DAYS)])).toEqual(['a']);
+  expect(
+    quoted([timelineItem('root'), reply('a', '$root'), reply('b', '$root', TWO_DAYS)])
+  ).toEqual(['b']);
+});
+
+test('replies under the "new messages" line keep the quoting line, their first message may be out of view', () => {
+  expect(quoted([timelineItem('root'), readMarker(), reply('a', '$root')])).toEqual(['a']);
+});
+
+test('a first message folded with others into one row does not stand for the quoting line', () => {
+  expect(
+    quoted([sentBeforeJoining('earlier'), sentBeforeJoining('root'), reply('a', '$root')])
+  ).toEqual(['a']);
 });
