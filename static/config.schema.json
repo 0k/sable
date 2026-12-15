@@ -336,6 +336,11 @@
           ],
           "default": "timeline"
         },
+        "showThreadLatestReply": {
+          "title": "Show the latest reply under a thread’s first message",
+          "type": "boolean",
+          "default": true
+        },
         "alignOwnMessages": {
           "title": "Right-align own messages",
           "type": "boolean",
@@ -2090,6 +2095,11 @@
             "panel"
           ],
           "default": "timeline"
+        },
+        "showThreadLatestReply": {
+          "title": "Show the latest reply under a thread’s first message",
+          "type": "boolean",
+          "default": true
         },
         "alignOwnMessages": {
           "title": "Right-align own messages",

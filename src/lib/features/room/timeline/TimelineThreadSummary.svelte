@@ -55,6 +55,8 @@
     preview?: boolean;
     emptyLabel?: string;
     fullWidth?: boolean;
+    /** Whether the sender, the text and the time of the latest reply show. */
+    latestReply?: boolean;
     onOpen: () => void;
   }
 
@@ -70,6 +72,7 @@
     preview = false,
     emptyLabel,
     fullWidth = false,
+    latestReply = true,
     onOpen,
   }: Props = $props();
 
@@ -198,7 +201,7 @@
       </span>
     {/if}
   </span>
-  {#if summary && (latest || latestSenderName || latestTimestamp !== null)}
+  {#if latestReply && summary && (latest || latestSenderName || latestTimestamp !== null)}
     <span class="thread-preview">
       {#if latestSenderName}
         <SenderName

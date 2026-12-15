@@ -291,6 +291,7 @@ const SETTINGS = {
     account: true,
     device: true,
   }),
+  showThreadLatestReply: toggle(true, { account: true }),
   alignOwnMessages: toggle(true, { account: true }),
   avatarsInMessageHeaders: toggle(true, { account: true }),
   messageSpacing: choice<MessageSpacing>(['none', 'compact', 'cozy', 'roomy'], 'cozy', {
