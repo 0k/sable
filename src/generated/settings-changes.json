@@ -18,6 +18,7 @@
       "showHomeRoomsHeading",
       "showHomeSort",
       "showHomeTimeSeparators",
+      "foldHidesAllRooms",
       "showThreadLatestReply",
       "confirmExternalLinks"
     ],
