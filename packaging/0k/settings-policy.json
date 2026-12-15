@@ -23,6 +23,13 @@
     "default": "shown",
     "settings": {
       "profileChangePropagation": "advanced",
+      "sendTypingNotifications": "advanced",
+      "sendReadReceipts": "advanced",
+      "sendPresence": "advanced",
+      "blurMedia": "advanced",
+      "blurAvatars": "advanced",
+      "blurEmotes": "advanced",
+      "saturation": "advanced",
       "showEncryptionStatusIcon": "advanced",
       "underlineLinks": "advanced",
       "alwaysShowAltText": "advanced",
@@ -34,6 +41,9 @@
       "autoplayGifs": "advanced",
       "autoplayStickers": "advanced",
       "pauseAnimationsWhenInactive": "advanced",
+      "restoreLastRoom": "advanced",
+      "subspaceHierarchyLimit": "advanced",
+      "messagePreviews": "advanced",
       "showActiveThreadsInSidebar": "advanced",
       "showDmTopics": "advanced",
       "groupFavouritesInHome": "advanced",
@@ -49,10 +59,15 @@
       "pronounPillLength": "hidden"
     },
     "panels": {
+      "presence-sharing": "advanced",
+      "media-preview-privacy": "advanced",
+      "custom-themes": "advanced",
       "quick-css": "advanced",
       "chat-background": "advanced",
       "font": "advanced"
     },
-    "pages": {}
+    "pages": {
+      "personas": "advanced"
+    }
   }
 }

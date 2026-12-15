@@ -9,10 +9,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseRuntimeConfig, type SettingsLevels } from '#lib/config/runtime-config.js';
 import { isRecord } from '#lib/guards.js';
 import { DEFAULTS, type Preferences, type PreferenceSpec } from '#lib/settings/definitions.js';
+import { applySettingsLevels } from '#lib/settings/levels.svelte.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import en from '../../../locales/en.json';
 import { panelComponents } from './category-panels.js';
-import { findStandaloneSection, settingsNavGroups } from './sections.js';
+import { findStandaloneSection, settingsNavGroups, settingsPageShown } from './sections.js';
 
 /** The settings policy both of our builds carry; see `packaging/0k/README.md`. */
 const POLICY = join(process.cwd(), 'packaging/0k/settings-policy.json');
@@ -824,6 +826,97 @@ describe('the settings policy of our builds', () => {
       settingsLevels: { settings: { foldHidesAllRooms: 'advanced' } },
     });
   });
+
+  /** Where the policy of our builds leaves each of these settings, panels and pages. */
+  function decided(names: readonly string[]) {
+    const { pages, warnings } = review(catalog, readPolicy(POLICY));
+    const entries = pages.flatMap((page) => [
+      { name: `page ${page.id}`, level: page.level },
+      ...page.sections.flatMap((section) =>
+        section.entries.map((entry) => ({
+          name: `${entry.kind} ${entry.name}`,
+          level: entry.level,
+          policy: entry.policy,
+        }))
+      ),
+    ]);
+    return { found: entries.filter((entry) => names.includes(entry.name)), warnings };
+  }
+
+  it('files the saturation and the room list settings few people change as advanced, with the defaults of the code', () => {
+    const names = [
+      'setting saturation',
+      'setting restoreLastRoom',
+      'setting subspaceHierarchyLimit',
+      'setting messagePreviews',
+    ];
+
+    expect(decided(names).found).toEqual(
+      names.map((name) => ({ name, level: 'advanced', policy: '' }))
+    );
+  });
+
+  it('files what a person tells the others of their activity, the blurring and the custom themes as advanced, with the defaults of the code', () => {
+    const settings = [
+      'setting sendTypingNotifications',
+      'setting sendReadReceipts',
+      'setting sendPresence',
+      'setting blurMedia',
+      'setting blurAvatars',
+      'setting blurEmotes',
+    ];
+    const panels = ['panel presence-sharing', 'panel media-preview-privacy', 'panel custom-themes'];
+    const { found } = decided([...settings, ...panels]);
+
+    expect(found.filter((entry) => settings.includes(entry.name))).toEqual(
+      settings.map((name) => ({ name, level: 'advanced', policy: '' }))
+    );
+    expect(found.filter((entry) => panels.includes(entry.name)).map(({ level }) => level)).toEqual([
+      'advanced',
+      'advanced',
+      'advanced',
+    ]);
+  });
+
+  it('shows no setting without the one it needs, but the delay before other devices are alerted, which needs the online status', () => {
+    expect(decided([]).warnings).toEqual([
+      'pushInactiveTimeout is shown, but it needs sendPresence, which is advanced',
+    ]);
+  });
+
+  it('keeps the light or dark choice, the theme of the server and the app icon in the normal view of the themes', () => {
+    const names = ['setting theme', 'setting deploymentTheme', 'panel app-icon'];
+
+    expect(decided(names).found.map(({ level }) => level)).toEqual(['shown', 'shown', 'shown']);
+  });
+
+  it('leaves the per-message profiles, and a privacy page with nothing left to show, out of the settings until advanced settings are on', () => {
+    const context = { oauth: true, qrGrant: true };
+    const { settingsLevels } = parseRuntimeConfig(readPolicy(POLICY));
+    const listed = () =>
+      settingsNavGroups
+        .flatMap((group) => group.sections)
+        .filter((id) => settingsPageShown(id, context));
+
+    expect(decided(['page personas']).found).toEqual([
+      { name: 'page personas', level: 'advanced' },
+    ]);
+    try {
+      applySettingsLevels(settingsLevels);
+      setPreference('advancedSettings', false);
+
+      expect(listed()).not.toContain('personas');
+      expect(listed()).not.toContain('privacy');
+      expect(listed()).toEqual(expect.arrayContaining(['account', 'appearance', 'sidebar']));
+
+      setPreference('advancedSettings', true);
+
+      expect(listed()).toEqual(expect.arrayContaining(['privacy', 'personas']));
+    } finally {
+      applySettingsLevels(parseRuntimeConfig({}).settingsLevels);
+      setPreference('advancedSettings', false);
+    }
+  });
 });
 
 /** `packaging/0k/list-settings.mjs` runs this to print a review. */
@@ -851,9 +944,10 @@ describe.skipIf(report)('the command that lists the settings of this build', () 
     expect(stderr).not.toContain('Error');
     expect(status).toBe(0);
     expect(stdout.split('\n')).toEqual(
-      expect.arrayContaining(['page account', 'panel custom-themes', 'setting theme'])
+      expect.arrayContaining(['page account', 'panel app-icon', 'setting theme'])
     );
     expect(stdout.split('\n')).not.toContain('setting showPronouns');
+    expect(stdout.split('\n')).not.toContain('page personas');
   });
 
   it(
