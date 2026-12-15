@@ -18,6 +18,7 @@ import ShieldIcon from 'phosphor-svelte/lib/ShieldIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
 import TextAaIcon from 'phosphor-svelte/lib/TextAaIcon';
 import TextAlignLeftIcon from 'phosphor-svelte/lib/TextAlignLeftIcon';
+import ThreadIcon from 'phosphor-svelte/lib/ScribbleLoopIcon';
 import TranslateIcon from 'phosphor-svelte/lib/TranslateIcon';
 import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
 import UserCircleIcon from 'phosphor-svelte/lib/UserCircleIcon';
@@ -106,6 +107,14 @@ export const timelineCategory: SettingsCategory = {
         { value: 'timeline', label: 'settings.threadPresentationTimeline' },
         { value: 'panel', label: 'settings.threadPresentationPanel' },
       ],
+    },
+    {
+      key: 'showThreadLatestReply',
+      section: 'message-layout',
+      icon: ThreadIcon,
+      name: 'settings.showThreadLatestReply',
+      description: 'settings.showThreadLatestReplyHint',
+      type: 'boolean',
     },
     {
       key: 'alignOwnMessages',
