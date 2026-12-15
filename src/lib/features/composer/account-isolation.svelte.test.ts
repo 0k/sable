@@ -6,6 +6,8 @@ import {
   draftDocuments,
   adoptDraftDocuments,
 } from '#lib/composer/composer-drafts.svelte.js';
+import { AccountSync } from '#lib/settings/account-sync.svelte.js';
+import { draftsDocumentFor } from '#lib/settings/sync-documents.js';
 
 const room = '!shared:test';
 const draft = { doc: { text: 'private' }, staged: [], nextStagedId: 0 };
@@ -24,8 +26,6 @@ test('drafts and remote adoption are scoped to their account', () => {
 });
 
 test('a pending draft upload is not reused for the next account', async () => {
-  const { AccountSync } = await import('#lib/settings/account-sync.svelte.js');
-  const { draftsDocumentFor } = await import('#lib/settings/sync-documents.js');
   vi.useFakeTimers();
   const session = { account_id: 'a' };
   const setSealedAccountData = vi.fn(() => Promise.resolve(null));
