@@ -3,7 +3,7 @@
 import { screen, within } from '@testing-library/svelte';
 import { renderWithTooltips } from '#lib/test-support/render-with-tooltips.js';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { TimelineItemView } from '#src/generated/protocol';
 
@@ -48,6 +48,7 @@ vi.mock('../messages/message-scope.svelte.js', async () => {
 import { core } from '#lib/core/__mocks__/context.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 import { clearThreadRepliesCache } from '#lib/rooms/thread-replies.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import ThreadList from './ThreadList.svelte';
 
@@ -203,6 +204,38 @@ test('a root shows its reply count and latest reply instead of an open button', 
 
   await user.click(summary);
   expect(onOpenThread).toHaveBeenCalledWith('$a');
+});
+
+test('a root keeps its latest reply when the conversation leaves it out of thread summaries', async () => {
+  onTestFinished(() => {
+    setPreference('showThreadLatestReply', true);
+  });
+  setPreference('showThreadLatestReply', false);
+  listThreads.mockResolvedValueOnce({
+    roots: [
+      {
+        ...root('$a', 'First topic'),
+        thread_summary: {
+          num_replies: 3,
+          latest_event_id: '$z',
+          latest_timestamp: null,
+          latest_sender: null,
+          current_user_participated: null,
+          latest_body: 'Last word',
+          latest_fallback: null,
+          latest_emotes: [],
+        },
+      },
+    ],
+    next_batch: null,
+  });
+  renderWithTooltips(ThreadList, {
+    roomId: '!room:example.org',
+    members: [],
+    onOpenThread: vi.fn(),
+  });
+
+  expect(await screen.findByRole('button', { name: /3 replies/ })).toHaveTextContent('Last word');
 });
 
 test('thread previews show the sender profile color and pronouns', async () => {

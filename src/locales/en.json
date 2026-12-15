@@ -2136,6 +2136,8 @@
     "threadPresentationHint": "On small screens, threads always use the full conversation view.",
     "threadPresentationTimeline": "Full conversation",
     "threadPresentationPanel": "Side panel",
+    "showThreadLatestReply": "Show the latest reply under a thread’s first message",
+    "showThreadLatestReplyHint": "Its sender, text and time. The Threads list of a room always shows them.",
     "title": "Settings",
     "dialogDescription": "Choose a settings section.",
     "sections": "Settings sections",
