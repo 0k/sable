@@ -362,6 +362,8 @@ const SETTINGS = {
   showHomeRoomsHeading: toggle(true, { account: true }),
   showHomeSort: toggle(true, { account: true }),
   showHomeTimeSeparators: toggle(false, { account: true }),
+  /** Else a folded group of any list keeps its open room and its unread ones. */
+  foldHidesAllRooms: toggle(false, { account: true }),
   restoreLastRoom: toggle(true, { account: true }),
   showSearch: toggle(false, { account: true }),
   showUnreadCounts: toggle(true, { account: true }),

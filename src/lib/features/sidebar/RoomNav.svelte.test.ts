@@ -2224,3 +2224,200 @@ test('a folded "Rooms" group of Home marks no period', async () => {
   expect(roomsHeading()).toHaveAttribute('aria-expanded', 'false');
   expect(document.querySelector('.time-separator')).toBeNull();
 });
+
+function foldsHideAllRooms(): void {
+  setPreference('foldHidesAllRooms', true);
+  onTestFinished(() => {
+    setPreference('foldHidesAllRooms', false);
+  });
+}
+
+function unfoldWhenDone(key: string): void {
+  onTestFinished(() => {
+    if (sectionClosed(key)) toggleSection(key);
+  });
+}
+
+/** The rooms the list shows: a folded group can keep the rows it hides in the page. */
+function shownRoomNames(): string[] {
+  return Array.from(
+    document.querySelectorAll('.room-list .room-row-wrap:not(.closed-row) .room-row .room-name')
+  ).map((node) => node.textContent);
+}
+
+/** The unread badge of a group heading, as it is read out. */
+function headingUnread(heading: HTMLElement): string | null {
+  return within(heading).queryByRole('img')?.getAttribute('aria-label') ?? null;
+}
+
+function listFoldableRooms(): void {
+  roomsFixture.rooms = [
+    makeRoom({ room_id: '!open:example.org', name: 'Open' }),
+    makeRoom({ room_id: '!read:example.org', name: 'Read' }),
+    makeRoom({ room_id: '!unread:example.org', name: 'Unread' }),
+    makeRoom({ room_id: '!pinged:example.org', name: 'Pinged' }),
+  ];
+  listBadges({
+    '!unread:example.org': { unread: 3 },
+    '!pinged:example.org': { unread: 2, highlight: 1 },
+  });
+}
+
+test('a folded "Rooms" group keeps its open and unread rooms, and its heading no badge, until the setting says otherwise', async () => {
+  visit('/rooms/!open%3Aexample.org');
+  listFoldableRooms();
+  unfoldWhenDone('rooms');
+  await mountNav();
+  const heading = screen.getByRole('treeitem', { name: 'nav.rooms' });
+
+  await user.click(heading);
+
+  expect(heading).toHaveAttribute('aria-expanded', 'false');
+  expect(shownRoomNames()).toEqual(['Open', 'Unread', 'Pinged']);
+  expect(heading.querySelector('.unread-badge')).toBeNull();
+});
+
+test('with its setting on, a folded "Rooms" group shows none of its rooms, and its heading what they hold unread', async () => {
+  foldsHideAllRooms();
+  visit('/rooms/!open%3Aexample.org');
+  listFoldableRooms();
+  unfoldWhenDone('rooms');
+  await mountNav();
+  const heading = screen.getByRole('treeitem', { name: 'nav.rooms' });
+
+  expect(shownRoomNames()).toEqual(['Open', 'Read', 'Unread', 'Pinged']);
+  expect(heading.querySelector('.unread-badge')).toBeNull();
+
+  await user.click(heading);
+
+  expect(heading).toHaveAttribute('aria-expanded', 'false');
+  expect(shownRoomNames()).toEqual([]);
+  expect(headingUnread(heading)).toBe('nav.unreadMessages:5, nav.unreadMentions:1');
+  expect(heading.querySelector('.unread-badge')).toHaveClass('unread-badge-personal');
+
+  await user.click(heading);
+
+  expect(shownRoomNames()).toEqual(['Open', 'Read', 'Unread', 'Pinged']);
+  expect(heading.querySelector('.unread-badge')).toBeNull();
+});
+
+test('with its setting on, a folded "Favourites" group hides its unread rooms too, and only its own heading shows them', async () => {
+  foldsHideAllRooms();
+  roomsFixture.rooms = [
+    makeRoom({ room_id: '!starred:example.org', name: 'Starred', tags: ['favourite'] }),
+    makeRoom({ room_id: '!busy:example.org', name: 'Busy' }),
+  ];
+  listSections(
+    sectionView('home', { favourites: ['!starred:example.org'], rooms: ['!busy:example.org'] })
+  );
+  listBadges({ '!starred:example.org': { unread: 4 }, '!busy:example.org': { unread: 1 } });
+  unfoldWhenDone('favourites');
+  await mountNav();
+  const favourites = screen.getByRole('treeitem', { name: 'nav.favourites' });
+
+  await user.click(favourites);
+
+  expect(shownRoomNames()).toEqual(['Busy']);
+  expect(headingUnread(favourites)).toBe('nav.unreadMessages:4');
+  expect(favourites.querySelector('.unread-badge')).toHaveClass('unread-badge-neutral');
+  expect(screen.getByRole('treeitem', { name: 'nav.rooms' }).querySelector('.unread-badge')).toBe(
+    null
+  );
+});
+
+/** A space with a category that holds the open room, an unread one and a category of its own. */
+function listSpaceWithCategory(): void {
+  visit('/space/!root%3Aexample.org/!open%3Aexample.org', { spaceId: '!root:example.org' });
+  roomsFixture.rooms = [
+    makeSpace('!root:example.org', 'Root', ['!team:example.org', '!other:example.org']),
+    makeSpace('!team:example.org', 'Team', [
+      '!open:example.org',
+      '!loud:example.org',
+      '!sub:example.org',
+    ]),
+    makeRoom({ room_id: '!open:example.org', name: 'Open' }),
+    makeRoom({ room_id: '!loud:example.org', name: 'Loud' }),
+    makeSpace('!sub:example.org', 'Sub', ['!deep:example.org']),
+    makeRoom({ room_id: '!deep:example.org', name: 'Deep' }),
+    makeSpace('!other:example.org', 'Other', ['!calm:example.org']),
+    makeRoom({ room_id: '!calm:example.org', name: 'Calm' }),
+  ];
+  listSections(
+    sectionView('!root:example.org', {
+      subspaces: [
+        treeCategory('!team:example.org', 0, [
+          treeRoom('!open:example.org', 1),
+          treeRoom('!loud:example.org', 1),
+          treeCategory('!sub:example.org', 1, [treeRoom('!deep:example.org', 2)]),
+        ]),
+        treeCategory('!other:example.org', 0, [treeRoom('!calm:example.org', 1)]),
+      ],
+    })
+  );
+  listBadges({
+    '!loud:example.org': { unread: 4 },
+    '!deep:example.org': { unread: 2, highlight: 2, room_mentions: 2 },
+    '!calm:example.org': { unread: 1 },
+  });
+  unfoldWhenDone('!team:example.org@0');
+}
+
+const categoryNames = () =>
+  Array.from(document.querySelectorAll('.room-category .category-name')).map(
+    (node) => node.textContent
+  );
+
+test('a folded category of a space keeps its open and unread rooms until the setting says otherwise', async () => {
+  listSpaceWithCategory();
+  await mountNav();
+  const team = screen.getByRole('treeitem', { name: 'Team' });
+
+  await user.click(team);
+
+  expect(team).toHaveAttribute('aria-expanded', 'false');
+  expect(shownRoomNames()).toEqual(['Open', 'Loud', 'Deep', 'Calm']);
+  expect(categoryNames()).toEqual(['Team', 'Sub', 'Other']);
+  expect(team.querySelector('.unread-badge')).toBeNull();
+});
+
+test('with its setting on, a folded category of a space shows nothing of what it holds, and its heading the unread of it all', async () => {
+  foldsHideAllRooms();
+  listSpaceWithCategory();
+  await mountNav();
+  const team = screen.getByRole('treeitem', { name: 'Team' });
+
+  expect(shownRoomNames()).toEqual(['Open', 'Loud', 'Deep', 'Calm']);
+  expect(team.querySelector('.unread-badge')).toBeNull();
+
+  await user.click(team);
+
+  expect(team).toHaveAttribute('aria-expanded', 'false');
+  expect(shownRoomNames()).toEqual(['Calm']);
+  expect(categoryNames()).toEqual(['Team', 'Other']);
+  expect(headingUnread(team)).toBe('nav.unreadMessages:6, nav.unreadMentions:2');
+  expect(team.querySelector('.unread-badge')).toHaveClass('unread-badge-room');
+  expect(screen.getByRole('treeitem', { name: 'Other' }).querySelector('.unread-badge')).toBeNull();
+
+  await user.click(team);
+
+  expect(shownRoomNames()).toEqual(['Open', 'Loud', 'Deep', 'Calm']);
+  expect(team.querySelector('.unread-badge')).toBeNull();
+});
+
+test('a collapsed sidebar, whose groups have no heading to carry a badge, keeps the open and unread rooms of a folded group', async () => {
+  foldsHideAllRooms();
+  foldRooms();
+  visit('/rooms/!open%3Aexample.org');
+  listFoldableRooms();
+  await mountNav({ collapsed: true });
+
+  expect(
+    Array.from(
+      document.querySelectorAll('.room-list .room-row-wrap:not(.closed-row) .room-row')
+    ).map((row) => row.getAttribute('aria-label'))
+  ).toEqual([
+    'Open',
+    'Unread, nav.unreadMessages:3',
+    'Pinged, nav.unreadMessages:2, nav.unreadMentions:1',
+  ]);
+});

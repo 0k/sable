@@ -410,6 +410,11 @@
           "type": "boolean",
           "default": false
         },
+        "foldHidesAllRooms": {
+          "title": "Folding a group hides all its rooms",
+          "type": "boolean",
+          "default": false
+        },
         "restoreLastRoom": {
           "title": "Restore last viewed room",
           "type": "boolean",
@@ -1513,6 +1518,11 @@
         },
         "showHomeTimeSeparators": {
           "title": "Time separators in Home",
+          "type": "boolean",
+          "default": false
+        },
+        "foldHidesAllRooms": {
+          "title": "Folding a group hides all its rooms",
           "type": "boolean",
           "default": false
         },

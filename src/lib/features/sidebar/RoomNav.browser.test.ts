@@ -2,7 +2,11 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-import type { NotificationModeView, RoomListItemView } from '#src/generated/protocol';
+import type {
+  NotificationModeView,
+  RoomListItemView,
+  RoomSectionView,
+} from '#src/generated/protocol';
 
 import { roomNotifications, roomUnread } from '#lib/rooms/unread.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
@@ -31,7 +35,7 @@ const roomsFixture = vi.hoisted(() => {
     notificationOverride: () => null,
     notificationMode: (): NotificationModeView => 'all',
     mutedRoomIds: new Set<string>(),
-    section: (key: string) => ({
+    section: (key: string): RoomSectionView => ({
       key,
       favourites: [],
       rooms: fixture.rooms.map((room) => room.room_id),
@@ -777,4 +781,133 @@ test('a period mark reads as a divider: a small dimmed name, then a line up to t
   expect(line.borderTopStyle).toBe('solid');
   expect(Number.parseFloat(line.width)).toBeGreaterThan(mark.getBoundingClientRect().width / 2);
   expect(mark.querySelector('svg, button')).toBeNull();
+});
+
+/** Folds hide every room for one test, whose sections list what `sections` gives them. */
+function foldsHideAllRooms(sections: Record<string, Partial<RoomSectionView>> = {}): void {
+  const listed = roomsFixture.section;
+  roomsFixture.section = (key) => ({ ...listed(key), ...sections[key] });
+  setPreference('foldHidesAllRooms', true);
+  onTestFinished(() => {
+    roomsFixture.section = listed;
+    setPreference('foldHidesAllRooms', false);
+    localStorage.removeItem('sable-closed-room-sections');
+  });
+}
+
+const unreadRoom = (roomId: string, name: string, unread: number) =>
+  room({ room_id: roomId, name, unread, notifying: unread });
+
+const rowWrap = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('.room-list .room-row-wrap')].find((wrap) =>
+    wrap.querySelector('.room-name')?.textContent.includes(name)
+  );
+
+function box(element: Element | null | undefined): DOMRect {
+  if (!element) throw new Error('the element is not rendered');
+  return element.getBoundingClientRect();
+}
+
+test('a folded "Favourites" group draws none of its rooms, and its heading carries their unread in the column of the room badges', async () => {
+  foldsHideAllRooms({
+    home: { favourites: ['!starred:example.org'], rooms: ['!busy:example.org'] },
+  });
+  roomsFixture.rooms = [
+    unreadRoom('!starred:example.org', 'Starred', 4),
+    unreadRoom('!busy:example.org', 'Busy', 2),
+  ];
+  const screen = await mountNav({ width: 18 });
+  const favourites = screen.getByRole('treeitem', { name: /^Favourites/ });
+  await expect.element(screen.getByText('Starred')).toBeVisible();
+  expect(favourites.element().querySelector('.unread-badge')).toBeNull();
+
+  await userEvent.click(favourites);
+
+  await expect.element(favourites).toHaveAttribute('aria-expanded', 'false');
+  expect(rowWrap('Starred')?.checkVisibility()).toBe(false);
+  expect(rowWrap('Busy')?.checkVisibility()).toBe(true);
+  const heading = favourites.element();
+  const badge = heading.querySelector('.unread-badge');
+  const rowBadge = rowWrap('Busy')?.querySelector('.unread-badge');
+  expect(badge?.textContent).toBe('4');
+  expect(box(badge).right).toBeCloseTo(box(rowBadge).right, 0);
+  expect(box(badge).width).toBe(box(rowBadge).width);
+  expect((box(badge).top + box(badge).bottom) / 2).toBeCloseTo(
+    (box(heading).top + box(heading).bottom) / 2,
+    0
+  );
+  expect(box(heading).height).toBe(
+    box(screen.getByRole('treeitem', { name: 'Rooms' }).element()).height
+  );
+  await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
+
+  heading.focus();
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.element(screen.getByRole('treeitem', { name: 'Rooms' })).toHaveFocus();
+
+  await userEvent.click(favourites);
+
+  await expect.element(screen.getByText('Starred')).toBeVisible();
+  expect(heading.querySelector('.unread-badge')).toBeNull();
+});
+
+test('a folded category of a space draws nothing of what it holds, and its heading carries the unread of it all', async () => {
+  const child = (roomId: string) => spaceChild({ room_id: roomId, via: ['example.org'] });
+  const category = (roomId: string, name: string, children: string[]) =>
+    room({ room_id: roomId, name, room_kind: 'space', space_children: children.map(child) });
+  const node = (roomId: string, depth: number) =>
+    ({ kind: 'room', room_id: roomId, key: `${roomId}@${String(depth)}`, depth }) as const;
+  foldsHideAllRooms({
+    '!root:example.org': {
+      rooms: [],
+      subspaces: [
+        {
+          kind: 'category',
+          room_id: '!team:example.org',
+          key: '!team:example.org@0',
+          depth: 0,
+          children: [node('!open:example.org', 1), node('!loud:example.org', 1)],
+        },
+        {
+          kind: 'category',
+          room_id: '!other:example.org',
+          key: '!other:example.org@0',
+          depth: 0,
+          children: [node('!calm:example.org', 1)],
+        },
+      ],
+    },
+  });
+  roomsFixture.rooms = [
+    category('!root:example.org', 'Root', ['!team:example.org', '!other:example.org']),
+    category('!team:example.org', 'Team', ['!open:example.org', '!loud:example.org']),
+    room({ room_id: '!open:example.org', name: 'Open' }),
+    unreadRoom('!loud:example.org', 'Loud', 4),
+    category('!other:example.org', 'Other', ['!calm:example.org']),
+    unreadRoom('!calm:example.org', 'Calm', 1),
+  ];
+  const openPath = `/space/${encodeURIComponent('!root:example.org')}/${encodeURIComponent('!open:example.org')}`;
+  visit(openPath, { spaceId: '!root:example.org' });
+  const screen = await mountNav({ width: 18 });
+  const team = screen.getByRole('treeitem', { name: /^Team/ });
+  await expect.poll(() => document.querySelector('.room-row[aria-current="page"]')).not.toBeNull();
+
+  await userEvent.click(team);
+
+  await expect.element(team).toHaveAttribute('aria-expanded', 'false');
+  expect(rowWrap('Open')).toBeUndefined();
+  expect(rowWrap('Loud')).toBeUndefined();
+  const badge = team.element().querySelector('.unread-badge');
+  const rowBadge = rowWrap('Calm')?.querySelector('.unread-badge');
+  expect(badge?.textContent).toBe('4');
+  expect(box(badge).right).toBeCloseTo(box(rowBadge).right, 0);
+  expect((box(badge).top + box(badge).bottom) / 2).toBeCloseTo(
+    (box(team.element()).top + box(team.element()).bottom) / 2,
+    0
+  );
+  await expectNoA11yViolations(document.body, { disableRules: ICONS_HIDDEN_BY_LAYOUT });
+
+  team.element().focus();
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.element(screen.getByRole('treeitem', { name: 'Other' })).toHaveFocus();
 });

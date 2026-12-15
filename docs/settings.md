@@ -118,6 +118,7 @@ level that hides its page would put the advanced settings out of reach.
 - `showHomeRoomsHeading` (Show the “Rooms” heading in Home): `true` or `false`. Default `true`.
 - `showHomeSort` (Show the sort choice in Home): `true` or `false`. Default `true`.
 - `showHomeTimeSeparators` (Time separators in Home): `true` or `false`. Default `false`.
+- `foldHidesAllRooms` (Folding a group hides all its rooms): `true` or `false`. Default `false`.
 - `restoreLastRoom` (Restore last viewed room): `true` or `false`. Default `true`.
 - `showUnreadCounts` (Show counts on quiet rooms): `true` or `false`. Default `true`.
 - `badgeCountDMsOnly` (Show counts on quiet direct messages): `true` or `false`. Default `true`.

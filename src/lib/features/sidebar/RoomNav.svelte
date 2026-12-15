@@ -82,7 +82,7 @@
     type SidebarThread,
   } from './thread-sidebar.svelte.js';
   import RoomVoiceLive from './RoomVoiceLive.svelte';
-  import { claimedRoomIds, markRoomsRead } from './nav-rooms.js';
+  import { claimedRoomIds, markRoomsRead, totalUnread } from './nav-rooms.js';
   import { sectionClosed, toggleSection } from './closed-sections.svelte.js';
   import { roomRow, type RoomNavRow } from './nav-rows.js';
   import { PeerProfiles } from './peer-profiles.svelte.js';
@@ -517,7 +517,18 @@
     }
   }
 
+  // A folded group can hide every room where its heading says what it hides: a collapsed
+  // sidebar draws no heading for some groups, and leaves the others no room for a badge.
+  let foldHidesAll = $derived(preferences.foldHidesAllRooms && !collapsed);
+
+  /** The unread badge of a folded group that hides these rooms, each under its own level. */
+  function foldedUnread(hidden: readonly (RoomListItemView | undefined)[]) {
+    if (!foldHidesAll) return undefined;
+    return totalUnread(hidden.flatMap((room) => (room ? [roomList.badgeUnreadFor(room)] : [])));
+  }
+
   function stillShownRow(item: RoomNavRow): boolean {
+    if (foldHidesAll) return false;
     const room = item.room;
     if (room === undefined) return false;
     if (pathname === roomHref(item)) return true;
@@ -663,7 +674,8 @@
     {@const peerPresence = peerId ? presenceStore.peek(peerId) : null}
     {@const peerStatus = peerId ? resolveUserStatus(peerProfiles.get(peerId), peerPresence) : null}
     {@const preview = room ? messagePreview(room) : null}
-    {@const closed = sectionClosed && !(room !== undefined && (active || hasUnread(counts)))}
+    {@const closed =
+      sectionClosed && (foldHidesAll || !(room !== undefined && (active || hasUnread(counts))))}
     {@const sidebarThreads = !collapsed && !closed ? (threadSidebar?.rows(item.roomId) ?? []) : []}
     {@const selectedThread = active && sidebarThreads.some((thread) => thread.id === linkedThread)}
     {@const revision = room?.latest_event?.event_id ?? ''}
@@ -1023,6 +1035,7 @@
           <RoomListHeading
             label={i18n.t('nav.favourites')}
             closed={favouritesClosed}
+            unread={favouritesClosed ? foldedUnread(favourites.map((row) => row.room)) : undefined}
             controls={favouritesListId}
             onToggle={() => {
               toggleSection('favourites');
@@ -1040,6 +1053,7 @@
         <RoomListHeading
           label={listLabel}
           closed={roomsClosed}
+          unread={roomsClosed ? foldedUnread(rooms.map((row) => row.room)) : undefined}
           controls={roomListId}
           onToggle={() => {
             toggleSection('rooms');
@@ -1081,6 +1095,9 @@
               {#if item.kind === 'category'}
                 {@const name = item.room.display_name}
                 {@const isClosed = sectionClosed(item.key)}
+                {@const hiddenUnread = isClosed
+                  ? foldedUnread(treeRooms(item.children))
+                  : undefined}
                 <div class="room-row-wrap">
                   <RoomThreadLines threads={item.threads} {collapsed} />
                   {#snippet categoryTrigger({ props }: { props: Record<string, unknown> })}
@@ -1109,6 +1126,16 @@
                       {#if !collapsed}<span class="category-name group-heading-label"
                           ><bdi>{name}</bdi></span
                         >{/if}
+                      {#if hiddenUnread}
+                        <RoomRowStatus
+                          counts={hiddenUnread}
+                          dm={false}
+                          typing={false}
+                          collapsed={false}
+                          notifyMode={null}
+                          dotHidden={false}
+                        />
+                      {/if}
                     </button>
                   {/snippet}
                   {#if collapsed}
@@ -1591,6 +1618,10 @@
   .room-category:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: 2px;
+  }
+
+  .room-category :global(.room-status) {
+    margin-inline-start: auto;
   }
 
   .category-name {
