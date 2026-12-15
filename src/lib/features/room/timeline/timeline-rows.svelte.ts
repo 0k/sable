@@ -130,7 +130,12 @@ export class TimelineRows {
             kind,
             collapsed,
             groupStart: index > 0 && !collapsed && inlineRoot === null,
-            threadRunStart: inlineRoot !== null && previous?.thread_root !== inlineRoot,
+            // The first message of the thread stands for the line quoting it
+            // when it is the row just above.
+            threadRunStart:
+              inlineRoot !== null &&
+              previous?.thread_root !== inlineRoot &&
+              !(previous?.event_id === inlineRoot && units[index - 1]?.group === null),
             threadRootItem: inlineRoot === null ? null : (byId.get(inlineRoot) ?? null),
             unreadCount:
               item.content.kind === 'read_marker'

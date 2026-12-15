@@ -63,14 +63,18 @@ function textStart(element: Element, text: string): number {
 }
 
 /**
- * The main timeline of a room showing a message that starts a thread, then a
- * reply to it: the line that quotes the start of the thread, and the reply's
- * own line under it.
+ * The main timeline of a room showing a message that starts a thread, another
+ * message, then a reply to the first: the line that quotes the start of the
+ * thread, and the reply's own line under it.
  */
 async function threadInTimeline() {
   const timeline = new RoomTimeline({} as CoreClient);
   timeline.hasSnapshot = true;
-  timeline.items = [item('start', START), { ...item('reply', REPLY), thread_root: '$start' }];
+  timeline.items = [
+    item('start', START),
+    item('between', 'Anyone for coffee?'),
+    { ...item('reply', REPLY), thread_root: '$start' },
+  ];
   await render(TimelineListHarness, {
     list: {
       timeline,

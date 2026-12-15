@@ -1168,6 +1168,41 @@ test('a notification for an unloaded thread reply lands on the inline reply', as
   expect(openThread).toHaveBeenCalledWith('$root', '$reply');
 });
 
+test('quotes the first message of a thread above its replies further down, not right under it', async () => {
+  const roomTimeline = timeline();
+  const reply = (id: string) => ({ ...item(id), thread_root: '$root' });
+  roomTimeline.items = [
+    item('root', 'Lunch on Friday?'),
+    reply('first'),
+    reply('second'),
+    item('other'),
+    reply('later'),
+  ];
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        callbacks: { onOpenThread: vi.fn() },
+        onRead: () => Promise.resolve(),
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+      },
+    },
+  });
+  viewport();
+  await flushed();
+  await runAnimationFrames();
+
+  const rowOf = (line: HTMLElement) =>
+    line.closest('[data-event-id]')?.getAttribute('data-event-id');
+  expect(
+    ['first', 'second', 'later'].map((name) => rowOf(screen.getByRole('button', { name })))
+  ).toEqual(['$first', '$second', '$later']);
+  expect(screen.getAllByRole('button', { name: 'Lunch on Friday?' }).map(rowOf)).toEqual([
+    '$later',
+  ]);
+});
+
 test('marks the trailing unread replies of a thread and lands on the first one at every visit', async () => {
   const jumps = vi.spyOn(TimelineWindow.prototype, 'jumpTo');
   for (let visit = 0; visit < 2; visit += 1) {
