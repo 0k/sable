@@ -1,4 +1,4 @@
-import { CircleIcon } from 'phosphor-svelte';
+import CircleIcon from 'phosphor-svelte/lib/CircleIcon';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
