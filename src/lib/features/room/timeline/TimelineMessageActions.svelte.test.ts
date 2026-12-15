@@ -34,6 +34,7 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
 });
 
 import { LONG_PRESS_MS } from '#lib/ui/long-press.svelte.js';
+import { guardTouchClicks } from '#lib/ui/trailing-click.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
@@ -55,6 +56,12 @@ import { withRowFields } from './row-fixtures.js';
 afterEach(() => {
   vi.useRealTimers();
   resetTimelineItemTest();
+});
+// A long press arms the swallowing of the click that ends it, until the pointer lifts. A test
+// that never lifts it would leave it armed: the next pointer a later test lifts would then start
+// its expiry timer, which could fire after the last test, once the page is gone.
+afterEach(() => {
+  guardTouchClicks()();
 });
 
 test('an open message dialog outlives its row leaving the window', async () => {
