@@ -177,11 +177,12 @@ describe('the settings of the list of Home', () => {
     const { settingsCategories } = await import('./registry');
     const sidebar = settingsCategories.find((category) => category.id === 'sidebar');
     const rows = (sidebar?.items ?? [])
-      .slice(3, 8)
+      .slice(3, 9)
       .map((item) => [item.key, item.section, item.type, item.gatedBy ?? null]);
 
     expect(rows).toEqual([
       ...HOME_LIST.map((key) => [key, 'sidebar', 'boolean', null]),
+      ['foldHidesAllRooms', 'sidebar', 'boolean', null],
       ['restoreLastRoom', 'sidebar', 'boolean', null],
     ]);
   });
@@ -204,5 +205,14 @@ describe('the settings of the list of Home', () => {
       showHomeTimeSeparators: false,
     });
     for (const key of HOME_LIST) expect(kept(key), key).toEqual(kept('showHome'));
+  });
+
+  it('are followed by the one of folded groups, which keeps them as they are until told otherwise', async () => {
+    const { DEFAULTS, preferenceSpecs } = await import('./definitions');
+    const { key: _key, ...fold } =
+      preferenceSpecs().find((spec) => spec.key === 'foldHidesAllRooms') ?? {};
+
+    expect(DEFAULTS.foldHidesAllRooms).toBe(false);
+    expect(fold).toEqual({ type: 'boolean', default: false, account: true });
   });
 });

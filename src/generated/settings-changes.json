@@ -9,6 +9,7 @@
       "showHomeRoomsHeading",
       "showHomeSort",
       "showHomeTimeSeparators",
+      "foldHidesAllRooms",
       "showThreadLatestReply"
     ],
     "changed": []
