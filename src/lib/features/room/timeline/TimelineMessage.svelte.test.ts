@@ -3,7 +3,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { MemberView, TimelineItemView } from '#src/generated/protocol';
 
@@ -995,4 +995,47 @@ test('shows a defined thread card with participant avatars, latest sender, and t
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('the summary of a thread leaves out its latest reply once the setting that shows it is off', async () => {
+  onTestFinished(() => {
+    setPreference('showThreadLatestReply', true);
+  });
+  render(TimelineItemHarness, {
+    props: {
+      core,
+      item: {
+        item: {
+          ...item(false),
+          event_id: '$root',
+          thread_summary: {
+            num_replies: 4,
+            latest_event_id: '$reply',
+            latest_sender: '@bob:example.org',
+            latest_timestamp: Date.UTC(2026, 0, 2, 10, 30),
+            current_user_participated: null,
+            latest_body: 'Ready to ship',
+            latest_fallback: null,
+            latest_emotes: [],
+          },
+        },
+        collapsed: false,
+        onOpenThread: vi.fn(),
+      },
+    },
+  });
+  await tick();
+  const summary = screen.getByRole('button', { name: /4 replies/ });
+
+  expect(summary).toHaveTextContent('Ready to ship');
+  expect(summary).toHaveTextContent('@bob:example.org');
+  expect(within(summary).getByRole('time')).toBeInTheDocument();
+
+  setPreference('showThreadLatestReply', false);
+  await tick();
+
+  expect(summary).toHaveTextContent('4 replies');
+  expect(summary).not.toHaveTextContent('Ready to ship');
+  expect(summary).not.toHaveTextContent('@bob:example.org');
+  expect(within(summary).queryByRole('time')).not.toBeInTheDocument();
 });

@@ -643,6 +643,7 @@
             {currentUserId}
             persona={threadPersona}
             {preview}
+            latestReply={preferences.showThreadLatestReply}
             onOpen={() => {
               onOpenThread(target);
             }}

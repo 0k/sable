@@ -787,6 +787,14 @@ describe('the settings policy of our builds', () => {
     expect(DEFAULTS.notificationContent).toBe(false);
     expect(readPolicy(POLICY)).toMatchObject({ settingsDefaults: { notificationContent: true } });
   });
+
+  it('leaves the latest reply out of thread summaries, which the code shows, as an advanced setting', () => {
+    expect(DEFAULTS.showThreadLatestReply).toBe(true);
+    expect(readPolicy(POLICY)).toMatchObject({
+      settingsDefaults: { showThreadLatestReply: false },
+      settingsLevels: { settings: { showThreadLatestReply: 'advanced' } },
+    });
+  });
 });
 
 /** `packaging/0k/list-settings.mjs` runs this to print a review. */

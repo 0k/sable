@@ -35,6 +35,7 @@ level that hides its page would put the advanced settings out of reach.
 
 - `layout` (Layout): One of `modern`, `compact`, `bubble`. Default `modern`.
 - `threadPresentation` (Threads and discussions): One of `timeline`, `panel`. Default `timeline`.
+- `showThreadLatestReply` (Show the latest reply under a thread’s first message): `true` or `false`. Default `true`.
 - `alignOwnMessages` (Right-align own messages): `true` or `false`. Default `true`.
 - `avatarsInMessageHeaders` (Display avatars in message headers): `true` or `false`. Default `true`.
 - `messageSpacing` (Message spacing): One of `none`, `compact`, `cozy`, `roomy`. Default `cozy`.
