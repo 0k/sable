@@ -17,15 +17,17 @@ declare module 'vitest/browser' {
   }
 }
 
-async function png(transparent: boolean): Promise<Uint8Array<ArrayBuffer>> {
-  const canvas = new OffscreenCanvas(96, 96);
+function png(transparent: boolean): Uint8Array<ArrayBuffer> {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 96, height: 96 });
   const context = canvas.getContext('2d');
   if (!context) throw new Error('No canvas context');
   context.fillStyle = transparent ? '#ffffff' : '#ff0000';
   if (transparent) context.fillRect(32, 32, 32, 32);
   else context.fillRect(0, 0, 96, 96);
-  const blob = await canvas.convertToBlob({ type: 'image/png' });
-  return new Uint8Array(await blob.arrayBuffer());
+  // Encoded at once. `convertToBlob()` encodes when the page has nothing else to do, and only
+  // after a full second when it stays busy: longer than the wait below.
+  const encoded = atob(canvas.toDataURL('image/png').split(',')[1]);
+  return Uint8Array.from(encoded, (char) => char.charCodeAt(0));
 }
 
 afterEach(async () => {
