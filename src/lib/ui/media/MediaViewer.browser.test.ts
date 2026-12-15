@@ -39,14 +39,16 @@ const item: MediaItem = {
   sender: 'Alice',
 };
 
-async function png(): Promise<Uint8Array<ArrayBuffer>> {
-  const canvas = new OffscreenCanvas(800, 600);
+function png(): Uint8Array<ArrayBuffer> {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 800, height: 600 });
   const context = canvas.getContext('2d');
   if (!context) throw new Error('No canvas context');
   context.fillStyle = '#3366cc';
   context.fillRect(0, 0, 800, 600);
-  const blob = await canvas.convertToBlob({ type: 'image/png' });
-  return new Uint8Array(await blob.arrayBuffer());
+  // Encoded at once. `convertToBlob()` encodes when the page has nothing else to do: after a
+  // second when it stays busy, and up to 6.7 s when it is starved, longer than the waits below.
+  const encoded = atob(canvas.toDataURL('image/png').split(',')[1]);
+  return Uint8Array.from(encoded, (char) => char.charCodeAt(0));
 }
 
 const VIEWPORTS = [
@@ -55,7 +57,7 @@ const VIEWPORTS = [
 ] as const;
 
 beforeEach(() => {
-  Object.assign(core, { fetchMedia: vi.fn(png), forgetMedia: vi.fn() });
+  Object.assign(core, { fetchMedia: vi.fn(() => Promise.resolve(png())), forgetMedia: vi.fn() });
   Object.defineProperty(navigator, 'share', { value: () => Promise.resolve(), configurable: true });
 });
 
