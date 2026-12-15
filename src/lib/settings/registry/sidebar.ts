@@ -1,7 +1,9 @@
+import ArrowsDownUpIcon from 'phosphor-svelte/lib/ArrowsDownUpIcon';
 import BridgeIcon from 'phosphor-svelte/lib/BridgeIcon';
 import CalendarBlankIcon from 'phosphor-svelte/lib/CalendarBlankIcon';
 import ChatTextIcon from 'phosphor-svelte/lib/ChatTextIcon';
 import ChatsCircleIcon from 'phosphor-svelte/lib/ChatsCircleIcon';
+import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
 import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 import DotIcon from 'phosphor-svelte/lib/DotIcon';
 import HashIcon from 'phosphor-svelte/lib/HashIcon';
@@ -12,6 +14,8 @@ import PaletteIcon from 'phosphor-svelte/lib/PaletteIcon';
 import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
 import SquaresFourIcon from 'phosphor-svelte/lib/SquaresFourIcon';
+import StarIcon from 'phosphor-svelte/lib/StarIcon';
+import TextHIcon from 'phosphor-svelte/lib/TextHIcon';
 import ThreadIcon from 'phosphor-svelte/lib/ScribbleLoopIcon';
 import TreeStructureIcon from 'phosphor-svelte/lib/TreeStructureIcon';
 import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
@@ -52,6 +56,38 @@ export const sidebarCategory: SettingsCategory = {
       description: 'settings.showDirectHint',
       type: 'boolean',
       gatedBy: 'showHome',
+    },
+    {
+      key: 'groupFavouritesInHome',
+      section: 'sidebar',
+      icon: StarIcon,
+      name: 'settings.groupFavouritesInHome',
+      description: 'settings.groupFavouritesInHomeHint',
+      type: 'boolean',
+    },
+    {
+      key: 'showHomeRoomsHeading',
+      section: 'sidebar',
+      icon: TextHIcon,
+      name: 'settings.showHomeRoomsHeading',
+      description: 'settings.showHomeRoomsHeadingHint',
+      type: 'boolean',
+    },
+    {
+      key: 'showHomeSort',
+      section: 'sidebar',
+      icon: ArrowsDownUpIcon,
+      name: 'settings.showHomeSort',
+      description: 'settings.showHomeSortHint',
+      type: 'boolean',
+    },
+    {
+      key: 'showHomeTimeSeparators',
+      section: 'sidebar',
+      icon: ClockCounterClockwiseIcon,
+      name: 'settings.showHomeTimeSeparators',
+      description: 'settings.showHomeTimeSeparatorsHint',
+      type: 'boolean',
     },
     {
       key: 'restoreLastRoom',
