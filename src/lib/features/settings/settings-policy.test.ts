@@ -795,6 +795,27 @@ describe('the settings policy of our builds', () => {
       settingsLevels: { settings: { showThreadLatestReply: 'advanced' } },
     });
   });
+
+  it('draws Home as one list with its periods marked, where the code groups, heads and sorts it, as advanced settings', () => {
+    const home = {
+      groupFavouritesInHome: false,
+      showHomeRoomsHeading: false,
+      showHomeSort: false,
+      showHomeTimeSeparators: true,
+    };
+    const level = (key: string): [string, string] => [key, 'advanced'];
+
+    expect(DEFAULTS).toMatchObject({
+      groupFavouritesInHome: true,
+      showHomeRoomsHeading: true,
+      showHomeSort: true,
+      showHomeTimeSeparators: false,
+    });
+    expect(readPolicy(POLICY)).toMatchObject({
+      settingsDefaults: home,
+      settingsLevels: { settings: Object.fromEntries(Object.keys(home).map(level)) },
+    });
+  });
 });
 
 /** `packaging/0k/list-settings.mjs` runs this to print a review. */
