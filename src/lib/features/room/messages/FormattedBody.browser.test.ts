@@ -98,6 +98,9 @@ test.each([
 test('the underline of a link is drawn under the inline code it wraps', async () => {
   const screen = await render(FormattedBody, { html: LINKS });
   const code = screen.getByText('synapse');
+  // The page keeps the pointer where the test file before this one left it: on this link, it
+  // would underline it in both pictures.
+  await userEvent.unhover(code);
 
   settings.underlineLinks = 'off';
   const bare = await code.screenshot({ save: false });
