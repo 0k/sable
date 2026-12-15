@@ -816,6 +816,14 @@ describe('the settings policy of our builds', () => {
       settingsLevels: { settings: Object.fromEntries(Object.keys(home).map(level)) },
     });
   });
+
+  it('has a folded group hide all its rooms, of which the code keeps the open and unread ones, as an advanced setting', () => {
+    expect(DEFAULTS.foldHidesAllRooms).toBe(false);
+    expect(readPolicy(POLICY)).toMatchObject({
+      settingsDefaults: { foldHidesAllRooms: true },
+      settingsLevels: { settings: { foldHidesAllRooms: 'advanced' } },
+    });
+  });
 });
 
 /** `packaging/0k/list-settings.mjs` runs this to print a review. */

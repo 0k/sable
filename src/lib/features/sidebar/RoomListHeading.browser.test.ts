@@ -31,3 +31,28 @@ test('the section heading spans its list edge to edge with square corners', asyn
   expect(heading.getBoundingClientRect().width).toBe(container.getBoundingClientRect().width);
   expect(getComputedStyle(heading).borderTopLeftRadius).toBe('0px');
 });
+
+test('a heading that stands for rooms it hides carries their unread badge at its end, and none otherwise', async () => {
+  const plain = await renderHeading();
+
+  expect(plain.querySelector('.unread-badge')).toBeNull();
+
+  const screen = await render(RoomListHeading, {
+    label: 'Favourites',
+    closed: true,
+    controls: 'favourites',
+    onToggle: () => {},
+    unread: { unread: 3, notifying: 3, highlight: 0, marked: false },
+  });
+  const heading = screen.getByRole('treeitem', { name: /^Favourites/ }).element() as HTMLElement;
+  const label = heading.querySelector('.rooms-heading-label') as HTMLElement;
+  const badge = screen.getByRole('img', { name: '3 unread messages' }).element();
+
+  expect(badge.textContent).toBe('3');
+  expect(heading.contains(badge)).toBe(true);
+  expect(badge.getBoundingClientRect().left).toBeGreaterThan(label.getBoundingClientRect().right);
+  expect(heading.getBoundingClientRect().right - badge.getBoundingClientRect().right).toBeLessThan(
+    8
+  );
+  expect(heading.getBoundingClientRect().height).toBe(plain.getBoundingClientRect().height);
+});

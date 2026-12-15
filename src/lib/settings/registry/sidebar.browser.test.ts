@@ -21,6 +21,7 @@ afterEach(() => {
   setPreference('showHomeRoomsHeading', true);
   setPreference('showHomeSort', true);
   setPreference('showHomeTimeSeparators', false);
+  setPreference('foldHidesAllRooms', false);
   localStorage.removeItem('sable-preferences');
 });
 
@@ -73,6 +74,12 @@ test.each([
     'showHomeTimeSeparators',
     false,
     'Under “Recent activity”, marks where the last hour, today, yesterday and earlier periods begin.',
+  ],
+  [
+    'Folding a group hides all its rooms',
+    'foldHidesAllRooms',
+    false,
+    'The open room and those with unread messages too, which a folded group otherwise keeps. Its heading then shows their unread badge.',
   ],
 ] as const)(
   '"%s" is a switch of its own, whether Home is shown or not',

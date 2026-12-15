@@ -4,7 +4,13 @@ import type { RoomListItemView, RpcParams, Rpc } from '#src/generated/protocol';
 
 import { roomView } from '#lib/test-support/room-views.js';
 
-import { claimedRoomIds, isActiveSpace, markRoomUnread, markRoomsRead } from './nav-rooms.js';
+import {
+  claimedRoomIds,
+  isActiveSpace,
+  markRoomUnread,
+  markRoomsRead,
+  totalUnread,
+} from './nav-rooms.js';
 
 function room(overrides: Partial<RoomListItemView>): RoomListItemView {
   return roomView({ room_id: '!r', ...overrides });
@@ -154,4 +160,25 @@ test('a failed mark does not stop the rest', () => {
   );
 
   expect(markRead).toHaveBeenCalledTimes(2);
+});
+
+test('the unread of several rooms adds up into what one badge shows', () => {
+  expect(
+    totalUnread([
+      { unread: 3, notifying: 1, highlight: 0, room_mentions: 0, marked: false },
+      { unread: 2, notifying: 2, highlight: 2, room_mentions: 1, marked: false },
+      { unread: 0, highlight: 0, marked: true },
+    ])
+  ).toEqual({ unread: 5, notifying: 3, highlight: 2, room_mentions: 1, marked: true });
+});
+
+test('rooms with nothing unread add up to no badge', () => {
+  expect(totalUnread([])).toEqual({
+    unread: 0,
+    notifying: 0,
+    highlight: 0,
+    room_mentions: 0,
+    marked: false,
+  });
+  expect(totalUnread([{ unread: 0, highlight: 0 }]).marked).toBe(false);
 });
