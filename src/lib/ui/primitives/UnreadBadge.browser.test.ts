@@ -53,9 +53,13 @@ test('on the light theme a grey unread badge of a side bar is a light grey', asy
   onTestFinished(() => {
     bar.remove();
   });
-  await render(UnreadBadge, { counts: { unread: 3, highlight: 0 } }, { container: bar });
+  await render(UnreadBadge, { target: bar, props: { counts: { unread: 3, highlight: 0 } } });
+  // The grey of the badge is a `color-mix()`, read as `color(srgb …)` with channels from 0 to 1.
   const lightness = (color: string) =>
-    (color.match(/\d+/g)?.slice(0, 3) ?? []).reduce((total, channel) => total + Number(channel), 0);
+    (color.match(/[\d.]+/g)?.slice(0, 3) ?? []).reduce(
+      (total, channel) => total + Number(channel) * (color.startsWith('color(') ? 255 : 1),
+      0
+    );
   const probe = document.createElement('div');
   probe.style.backgroundColor = 'var(--side-bar-container)';
   bar.append(probe);
