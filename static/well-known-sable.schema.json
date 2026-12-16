@@ -416,6 +416,11 @@
           "type": "boolean",
           "default": false
         },
+        "leaveLoweredRoomsOutOfHome": {
+          "title": "Leave rooms with lowered notifications out of Home",
+          "type": "boolean",
+          "default": false
+        },
         "foldHidesAllRooms": {
           "title": "Folding a group hides all its rooms",
           "type": "boolean",
@@ -1535,6 +1540,11 @@
         },
         "showHomeTimeSeparators": {
           "title": "Time separators in Home",
+          "type": "boolean",
+          "default": false
+        },
+        "leaveLoweredRoomsOutOfHome": {
+          "title": "Leave rooms with lowered notifications out of Home",
           "type": "boolean",
           "default": false
         },

@@ -242,6 +242,20 @@ fn badge_counts(
     }
 }
 
+/// Alerting for less than every message, by the level the room's notification menu shows:
+/// the badge mode also follows the badge defaults and the unread dot. A mention lifts `Mentions`.
+const fn lowered(row: &Row) -> bool {
+    let level = match row.notification.room {
+        Some(level) => level,
+        None => row.notification.default,
+    };
+    match level {
+        NotificationModeView::All => false,
+        NotificationModeView::Mentions => row.counts.highlight == 0,
+        NotificationModeView::Mute => true,
+    }
+}
+
 /// Case and accents aside, like a base-sensitivity `localeCompare`.
 fn name_key(name: &str) -> String {
     let combining = CanonicalCombiningClassMapBorrowed::new();
@@ -393,7 +407,28 @@ impl<'a> Lists<'a> {
 
     fn home(&self) -> RoomSectionView {
         let listed = self.listed(|row| !is_space(row));
-        self.flat(HOME, listed, self.options.room_sort, self.invites(|_| true))
+        let mut home = self.flat(HOME, listed, self.options.room_sort, self.invites(|_| true));
+        if self.options.lowered_out_of_home {
+            // Once counted: the unread total of Home keeps the rooms it no longer lists.
+            let kept = |room_id: &OwnedRoomId| {
+                self.by_id
+                    .get(room_id.as_str())
+                    .is_some_and(|row| !lowered(row) || self.only_in_home(row))
+            };
+            home.favourites.retain(kept);
+            home.rooms.retain(kept);
+        }
+        home
+    }
+
+    /// No space lists the room, and the list of its kind is hidden.
+    fn only_in_home(&self, row: &Row) -> bool {
+        let hidden = if row.is_direct {
+            self.options.direct_hidden
+        } else {
+            self.options.unspaced_hidden
+        };
+        hidden && !self.claimed.contains(row.room_id.as_str())
     }
 
     fn unspaced(&self) -> RoomSectionView {

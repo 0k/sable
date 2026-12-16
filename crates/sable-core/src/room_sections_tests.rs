@@ -987,3 +987,296 @@ fn room_spaces_are_reused_until_the_space_tree_changes() {
         .expect("a listed room");
     assert_eq!(a.root_name.as_deref(), Some("Guild"));
 }
+
+fn lowered_out() -> RoomListOptionsView {
+    RoomListOptionsView {
+        lowered_out_of_home: true,
+        ..RoomListOptionsView::default()
+    }
+}
+
+fn following(mut row: Row, default: NotificationModeView) -> Row {
+    row.notification.default = default;
+    row
+}
+
+#[test]
+fn home_lists_rooms_of_every_alert_level_until_told_to_leave_the_lowered_ones_out() {
+    let sections = build(&[
+        overridden(row("all"), NotificationModeView::All),
+        overridden(row("mentions"), NotificationModeView::Mentions),
+        overridden(row("muted"), NotificationModeView::Mute),
+        following(row("default"), NotificationModeView::Mentions),
+    ]);
+
+    assert_eq!(
+        section(&sections, HOME).rooms,
+        ids(&["all", "mentions", "muted", "default"])
+    );
+}
+
+#[test]
+fn a_muted_room_leaves_home_whatever_it_holds() {
+    let muted = |room_id, held| overridden(counted(row(room_id), held), NotificationModeView::Mute);
+    let sections = RoomSections::build(
+        &[
+            row("loud"),
+            muted("silent", counts(0, 0, 0, false)),
+            muted("mentioned", counts(7, 0, 2, false)),
+            muted("marked", counts(0, 0, 0, true)),
+        ],
+        &lowered_out(),
+    );
+
+    assert_eq!(section(&sections, HOME).rooms, ids(&["loud"]));
+}
+
+#[test]
+fn a_mentions_only_room_is_in_home_while_it_holds_an_unread_mention_with_or_without_its_dot() {
+    let mentions = |room_id, messages, highlights| {
+        overridden(
+            unread(row(room_id), messages, highlights),
+            NotificationModeView::Mentions,
+        )
+    };
+    let rows = [
+        row("first"),
+        mentions("read", 0, 0),
+        mentions("mentioned", 4, 1),
+        mentions("busy", 9, 0),
+        row("last"),
+    ];
+
+    for quiet_rooms in [ids(&[]), ids(&["read", "mentioned", "busy"])] {
+        let recent = RoomListOptionsView {
+            quiet_rooms,
+            ..lowered_out()
+        };
+        let unread_first = RoomListOptionsView {
+            room_sort: RoomSortView::UnreadFirst,
+            ..recent.clone()
+        };
+
+        assert_eq!(
+            section(&RoomSections::build(&rows, &recent), HOME).rooms,
+            ids(&["first", "mentioned", "last"])
+        );
+        assert_eq!(
+            section(&RoomSections::build(&rows, &unread_first), HOME).rooms,
+            ids(&["mentioned", "first", "last"])
+        );
+    }
+}
+
+#[test]
+fn a_room_without_a_level_of_its_own_is_judged_by_the_default_it_follows() {
+    let sections = RoomSections::build(
+        &[
+            following(row("group"), NotificationModeView::Mentions),
+            following(direct("dm"), NotificationModeView::All),
+            overridden(
+                following(row("raised"), NotificationModeView::Mentions),
+                NotificationModeView::All,
+            ),
+            overridden(
+                following(direct("lowered"), NotificationModeView::All),
+                NotificationModeView::Mentions,
+            ),
+        ],
+        &lowered_out(),
+    );
+
+    assert_eq!(section(&sections, HOME).rooms, ids(&["dm", "raised"]));
+}
+
+#[test]
+fn the_badge_defaults_and_the_unread_dot_take_no_room_out_of_home_nor_keep_one_in() {
+    let options = RoomListOptionsView {
+        badge_default_direct: BadgeModeView::Quiet,
+        badge_default_group: BadgeModeView::All,
+        quiet_rooms: ids(&["hushed", "dotless"]),
+        shown_rooms: ids(&["dotted"]),
+        ..lowered_out()
+    };
+    let sections = RoomSections::build(
+        &[
+            space("hushed", &["inside"]),
+            overridden(row("inside"), NotificationModeView::All),
+            overridden(row("dotless"), NotificationModeView::All),
+            direct("dm"),
+            following(row("group"), NotificationModeView::Mentions),
+            overridden(row("dotted"), NotificationModeView::Mentions),
+        ],
+        &options,
+    );
+
+    assert_eq!(
+        section(&sections, HOME).rooms,
+        ids(&["inside", "dotless", "dm"])
+    );
+}
+
+#[test]
+fn a_favourite_leaves_home_like_any_room() {
+    let sections = RoomSections::build(
+        &[
+            favourite(row("starred")),
+            overridden(favourite(row("muted")), NotificationModeView::Mute),
+        ],
+        &lowered_out(),
+    );
+
+    assert_eq!(section(&sections, HOME).favourites, ids(&["starred"]));
+    assert_eq!(section(&sections, HOME).rooms, ids(&[]));
+}
+
+#[test]
+fn every_other_list_keeps_the_rooms_home_leaves_out() {
+    let muted = |row| overridden(row, NotificationModeView::Mute);
+    let sections = RoomSections::build(
+        &[
+            space("space", &["held", "starred"]),
+            muted(row("held")),
+            muted(favourite(row("starred"))),
+            muted(row("loose")),
+            muted(direct("dm")),
+        ],
+        &lowered_out(),
+    );
+
+    assert_eq!(section(&sections, HOME).favourites, ids(&[]));
+    assert_eq!(section(&sections, HOME).rooms, ids(&[]));
+    assert_eq!(section(&sections, UNSPACED).rooms, ids(&["loose"]));
+    assert_eq!(section(&sections, DIRECT).rooms, ids(&["dm"]));
+    assert_eq!(space_section(&sections, "space").rooms, ids(&["held"]));
+    assert_eq!(
+        space_section(&sections, "space").favourites,
+        ids(&["starred"])
+    );
+}
+
+#[test]
+fn home_keeps_the_invitations_to_rooms_it_would_leave_out() {
+    let invited = |row: Row| Row {
+        state: RoomStateView::Invited,
+        ..row
+    };
+    let sections = RoomSections::build(
+        &[
+            invited(following(row("asked"), NotificationModeView::Mentions)),
+            invited(overridden(row("muted"), NotificationModeView::Mute)),
+        ],
+        &lowered_out(),
+    );
+
+    assert_eq!(section(&sections, HOME).invites, ids(&["asked", "muted"]));
+}
+
+#[test]
+fn home_still_counts_the_unread_messages_of_the_rooms_it_leaves_out() {
+    let sections = RoomSections::build(
+        &[
+            unread(row("loud"), 2, 0),
+            overridden(unread(row("busy"), 5, 0), NotificationModeView::Mentions),
+            overridden(
+                counted(row("muted"), counts(0, 0, 0, true)),
+                NotificationModeView::Mute,
+            ),
+        ],
+        &lowered_out(),
+    );
+
+    let home = section(&sections, HOME);
+    assert_eq!(home.rooms, ids(&["loud"]));
+    assert_eq!(home.unread, counts(7, 0, 0, true));
+    assert_eq!(home.unread_rooms, ids(&["loud", "busy", "muted"]));
+}
+
+#[test]
+fn a_lowered_room_stays_in_home_while_no_other_list_on_screen_holds_it() {
+    let muted = |row| overridden(row, NotificationModeView::Mute);
+    let rows = [
+        space("space", &["held", "held_dm"]),
+        muted(row("held")),
+        muted(direct("held_dm")),
+        muted(row("loose")),
+        muted(direct("dm")),
+    ];
+    let home = |direct_hidden, unspaced_hidden| {
+        let options = RoomListOptionsView {
+            direct_hidden,
+            unspaced_hidden,
+            ..lowered_out()
+        };
+        section(&RoomSections::build(&rows, &options), HOME)
+            .rooms
+            .clone()
+    };
+
+    assert_eq!(home(false, false), ids(&[]));
+    assert_eq!(home(true, false), ids(&["dm"]));
+    assert_eq!(home(false, true), ids(&["loose"]));
+    assert_eq!(home(true, true), ids(&["loose", "dm"]));
+}
+
+/// The rooms of Home as resent once `rows` replace those `sections` were built from.
+fn resent_home(
+    sections: &mut RoomSections,
+    rows: &[Row],
+    options: &RoomListOptionsView,
+) -> Option<Vec<OwnedRoomId>> {
+    let next = RoomSections::rebuild(rows, options, sections);
+    sections
+        .update(next)?
+        .sections
+        .into_iter()
+        .find(|section| section.key == HOME)
+        .map(|section| section.rooms)
+}
+
+#[test]
+fn home_built_before_a_mention_arrives_takes_the_room_while_it_holds_it() {
+    let busy = |highlights| {
+        overridden(
+            unread(row("busy"), 3, highlights),
+            NotificationModeView::Mentions,
+        )
+    };
+    let options = lowered_out();
+    let mut sections = RoomSections::default();
+
+    assert_eq!(
+        resent_home(&mut sections, &[busy(0), row("loud")], &options),
+        Some(ids(&["loud"]))
+    );
+    assert_eq!(
+        resent_home(&mut sections, &[busy(1), row("loud")], &options),
+        Some(ids(&["busy", "loud"]))
+    );
+    assert_eq!(
+        resent_home(&mut sections, &[busy(0), row("loud")], &options),
+        Some(ids(&["loud"]))
+    );
+}
+
+#[test]
+fn home_built_before_a_room_is_muted_drops_it_once_it_is() {
+    let options = lowered_out();
+    let mut sections = RoomSections::default();
+
+    assert_eq!(
+        resent_home(&mut sections, &[row("news"), row("loud")], &options),
+        Some(ids(&["news", "loud"]))
+    );
+    assert_eq!(
+        resent_home(
+            &mut sections,
+            &[
+                overridden(row("news"), NotificationModeView::Mute),
+                row("loud")
+            ],
+            &options
+        ),
+        Some(ids(&["loud"]))
+    );
+}

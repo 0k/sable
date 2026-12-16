@@ -369,6 +369,8 @@ const SETTINGS = {
   showHomeRoomsHeading: toggle(true, { account: true }),
   showHomeSort: toggle(true, { account: true }),
   showHomeTimeSeparators: toggle(false, { account: true }),
+  /** Else Home lists them like any room; every other list does, whatever this says. */
+  leaveLoweredRoomsOutOfHome: toggle(false, { account: true }),
   /** Else a folded group of any list keeps its open room and its unread ones. */
   foldHidesAllRooms: toggle(false, { account: true }),
   restoreLastRoom: toggle(true, { account: true }),

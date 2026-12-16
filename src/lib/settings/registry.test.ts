@@ -171,13 +171,14 @@ describe('the settings of the list of Home', () => {
     'showHomeRoomsHeading',
     'showHomeSort',
     'showHomeTimeSeparators',
+    'leaveLoweredRoomsOutOfHome',
   ] as const;
 
   it('follow those of the rail entries, each a switch that needs no other', async () => {
     const { settingsCategories } = await import('./registry');
     const sidebar = settingsCategories.find((category) => category.id === 'sidebar');
     const rows = (sidebar?.items ?? [])
-      .slice(3, 9)
+      .slice(3, 10)
       .map((item) => [item.key, item.section, item.type, item.gatedBy ?? null]);
 
     expect(rows).toEqual([
@@ -203,6 +204,7 @@ describe('the settings of the list of Home', () => {
       showHomeRoomsHeading: true,
       showHomeSort: true,
       showHomeTimeSeparators: false,
+      leaveLoweredRoomsOutOfHome: false,
     });
     for (const key of HOME_LIST) expect(kept(key), key).toEqual(kept('showHome'));
   });

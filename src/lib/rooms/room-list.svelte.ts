@@ -23,6 +23,7 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { ungroupedFavouriteLists } from './favourite-grouping.svelte.js';
 import { quietRooms, shownRooms } from './quiet-rooms.svelte.js';
+import { railEntryHidden } from './rail-entries.js';
 import { spaceSorts } from './space-sorts.svelte.js';
 import {
   readRoomListSnapshot,
@@ -45,6 +46,9 @@ export function roomListOptions(): RoomListOptionsView {
     badge_default_group: preferences.badgeDefaultGroup,
     quiet_rooms: quietRooms(),
     shown_rooms: shownRooms(),
+    lowered_out_of_home: preferences.leaveLoweredRoomsOutOfHome,
+    direct_hidden: railEntryHidden('direct'),
+    unspaced_hidden: railEntryHidden('unspaced'),
   };
 }
 
