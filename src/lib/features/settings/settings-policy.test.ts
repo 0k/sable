@@ -878,10 +878,14 @@ describe('the settings policy of our builds', () => {
     ]);
   });
 
-  it('shows no setting without the one it needs, but the delay before other devices are alerted, which needs the online status', () => {
-    expect(decided([]).warnings).toEqual([
-      'pushInactiveTimeout is shown, but it needs sendPresence, which is advanced',
-    ]);
+  it('files the delay before other devices are alerted as advanced, with the default of the code', () => {
+    const name = 'setting pushInactiveTimeout';
+
+    expect(decided([name]).found).toEqual([{ name, level: 'advanced', policy: '' }]);
+  });
+
+  it('shows no setting without the one it needs', () => {
+    expect(decided([]).warnings).toEqual([]);
   });
 
   it('keeps the light or dark choice, the theme of the server and the app icon in the normal view of the themes', () => {

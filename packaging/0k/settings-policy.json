@@ -26,6 +26,7 @@
       "sendTypingNotifications": "advanced",
       "sendReadReceipts": "advanced",
       "sendPresence": "advanced",
+      "pushInactiveTimeout": "advanced",
       "blurMedia": "advanced",
       "blurAvatars": "advanced",
       "blurEmotes": "advanced",
