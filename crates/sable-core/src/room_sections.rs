@@ -413,12 +413,22 @@ impl<'a> Lists<'a> {
             let kept = |room_id: &OwnedRoomId| {
                 self.by_id
                     .get(room_id.as_str())
-                    .is_some_and(|row| !lowered(row))
+                    .is_some_and(|row| !lowered(row) || self.only_in_home(row))
             };
             home.favourites.retain(kept);
             home.rooms.retain(kept);
         }
         home
+    }
+
+    /// No space lists the room, and the list of its kind is hidden.
+    fn only_in_home(&self, row: &Row) -> bool {
+        let hidden = if row.is_direct {
+            self.options.direct_hidden
+        } else {
+            self.options.unspaced_hidden
+        };
+        hidden && !self.claimed.contains(row.room_id.as_str())
     }
 
     fn unspaced(&self) -> RoomSectionView {

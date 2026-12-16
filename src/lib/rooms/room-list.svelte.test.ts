@@ -691,6 +691,29 @@ test('asks for the rooms with lowered notifications to be left out of Home once 
   }
 });
 
+test('tells which of the two lists Home can stand in for have no entry on the rail, where Home alone lists their rooms', () => {
+  const hidden = () => {
+    const { direct_hidden, unspaced_hidden } = roomListOptions();
+    return { direct_hidden, unspaced_hidden };
+  };
+
+  expect(hidden()).toEqual({ direct_hidden: false, unspaced_hidden: false });
+
+  try {
+    applyDeploymentDefaults({ showHome: true, showDirect: false });
+    expect(hidden()).toEqual({ direct_hidden: true, unspaced_hidden: false });
+
+    applyDeploymentDefaults({ showHome: true, showUnspaced: false });
+    expect(hidden()).toEqual({ direct_hidden: false, unspaced_hidden: true });
+
+    // The rail keeps both entries while Home is off.
+    applyDeploymentDefaults({ showHome: false, showDirect: false, showUnspaced: false });
+    expect(hidden()).toEqual({ direct_hidden: false, unspaced_hidden: false });
+  } finally {
+    applyDeploymentDefaults({});
+  }
+});
+
 test('warms each visible room once, batched into one command', () => {
   vi.useFakeTimers();
   const warmRooms = vi.fn(() => Promise.resolve());

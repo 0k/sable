@@ -1149,8 +1149,13 @@ pub struct RoomListOptionsView {
     /// Shows the unread dot even where the default or a quiet space would hide it.
     #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub shown_rooms: Vec<OwnedRoomId>,
-    /// Home then lists no muted room, and a mentions-only one only while a mention is unread.
+    /// Home then lists a muted room, or a mentions-only one without an unread mention, only
+    /// while no other list on screen holds it.
     pub lowered_out_of_home: bool,
+    /// Nothing shows the list of the direct messages: those no space holds are in Home alone.
+    pub direct_hidden: bool,
+    /// The same for the list of the rooms outside spaces.
+    pub unspaced_hidden: bool,
 }
 
 impl Default for RoomListOptionsView {
@@ -1167,6 +1172,8 @@ impl Default for RoomListOptionsView {
             quiet_rooms: Vec::new(),
             shown_rooms: Vec::new(),
             lowered_out_of_home: false,
+            direct_hidden: false,
+            unspaced_hidden: false,
         }
     }
 }

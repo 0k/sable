@@ -1172,3 +1172,30 @@ fn home_still_counts_the_unread_messages_of_the_rooms_it_leaves_out() {
     assert_eq!(home.unread, counts(7, 0, 0, true));
     assert_eq!(home.unread_rooms, ids(&["loud", "busy", "muted"]));
 }
+
+#[test]
+fn a_lowered_room_stays_in_home_while_no_other_list_on_screen_holds_it() {
+    let muted = |row| overridden(row, NotificationModeView::Mute);
+    let rows = [
+        space("space", &["held", "held_dm"]),
+        muted(row("held")),
+        muted(direct("held_dm")),
+        muted(row("loose")),
+        muted(direct("dm")),
+    ];
+    let home = |direct_hidden, unspaced_hidden| {
+        let options = RoomListOptionsView {
+            direct_hidden,
+            unspaced_hidden,
+            ..lowered_out()
+        };
+        section(&RoomSections::build(&rows, &options), HOME)
+            .rooms
+            .clone()
+    };
+
+    assert_eq!(home(false, false), ids(&[]));
+    assert_eq!(home(true, false), ids(&["dm"]));
+    assert_eq!(home(false, true), ids(&["loose"]));
+    assert_eq!(home(true, true), ids(&["loose", "dm"]));
+}

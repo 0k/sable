@@ -22,6 +22,7 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { ungroupedFavouriteLists } from './favourite-grouping.svelte.js';
+import { railEntryHidden } from './permalink.js';
 import { quietRooms, shownRooms } from './quiet-rooms.svelte.js';
 import { spaceSorts } from './space-sorts.svelte.js';
 import {
@@ -46,6 +47,8 @@ export function roomListOptions(): RoomListOptionsView {
     quiet_rooms: quietRooms(),
     shown_rooms: shownRooms(),
     lowered_out_of_home: preferences.leaveLoweredRoomsOutOfHome,
+    direct_hidden: railEntryHidden('direct'),
+    unspaced_hidden: railEntryHidden('unspaced'),
   };
 }
 
