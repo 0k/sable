@@ -82,7 +82,8 @@
   }
 </script>
 
-{#if splitPronouns.visible.length > 0}
+<!-- "Show pronouns" is the one switch of every pronoun on screen, profile cards included. -->
+{#if preferences.showPronouns && splitPronouns.visible.length > 0}
   <span
     {...rest}
     class={['pronoun-pill-container', { empty: shown === 0, all: showAll }, className]}

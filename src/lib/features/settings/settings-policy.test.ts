@@ -977,21 +977,60 @@ describe('the settings policy of our builds', () => {
     });
   });
 
-  /** Where the policy of our builds leaves each of these settings, panels and pages. */
+  /** Where the policy of our builds leaves each of these settings, panels, parts and pages. */
   function decided(names: readonly string[]) {
-    const { pages, warnings } = review(catalog, readPolicy(POLICY));
-    const entries = pages.flatMap((page) => [
-      { name: `page ${page.id}`, level: page.level },
-      ...page.sections.flatMap((section) =>
-        section.entries.map((entry) => ({
-          name: `${entry.kind} ${entry.name}`,
-          level: entry.level,
-          policy: entry.policy,
-        }))
-      ),
-    ]);
+    const { pages, outside, warnings } = review(catalog, readPolicy(POLICY));
+    const listed = (entry: Entry) => ({
+      name: `${entry.kind} ${entry.name}`,
+      level: entry.level,
+      policy: entry.policy,
+    });
+    const entries = [
+      ...pages.flatMap((page) => [
+        { name: `page ${page.id}`, level: page.level },
+        ...page.sections.flatMap((section) => section.entries.map(listed)),
+      ]),
+      ...outside.map(listed),
+    ];
     return { found: entries.filter((entry) => names.includes(entry.name)), warnings };
   }
+
+  it('asks for pronouns nowhere and shows none, where the code asks for them in six places and shows them', () => {
+    const asked = [
+      'part profile.pronouns',
+      'part profile.space-pronouns',
+      'part personas.pronouns',
+      'part personas.import-pronouns',
+      'part setup.pronouns',
+      'part room-cosmetics.pronouns',
+    ];
+    const everyPronounPart = [...catalog.parts.keys()]
+      .filter((id) => id.includes('pronouns'))
+      .map((id) => `part ${id}`);
+
+    expect(everyPronounPart.sort()).toEqual([...asked].sort());
+    expect(decided(asked).found).toEqual(
+      asked.map((name) => ({ name, level: 'hidden', policy: '' }))
+    );
+    expect(DEFAULTS.showPronouns).toBe(true);
+    expect(readPolicy(POLICY)).toMatchObject({
+      settingsDefaults: { showPronouns: false },
+      settingsLevels: { settings: { showPronouns: 'hidden' } },
+    });
+  });
+
+  it('files the timezone, the biography, the banner and the other fields of the profile editor as advanced', () => {
+    const names = [
+      'part profile.timezone',
+      'part profile.biography',
+      'part profile.banner',
+      'part profile.other-fields',
+    ];
+
+    expect(decided(names).found).toEqual(
+      names.map((name) => ({ name, level: 'advanced', policy: '' }))
+    );
+  });
 
   it('files the saturation and the room list settings few people change as advanced, with the defaults of the code', () => {
     const names = [
@@ -1101,6 +1140,7 @@ describe.skipIf(report)('the command that lists the settings of this build', () 
       expect.arrayContaining(['page account', 'panel app-icon', 'setting theme'])
     );
     expect(stdout.split('\n')).not.toContain('setting showPronouns');
+    expect(stdout.split('\n')).not.toContain('part profile.pronouns');
     expect(stdout.split('\n')).not.toContain('page personas');
   });
 

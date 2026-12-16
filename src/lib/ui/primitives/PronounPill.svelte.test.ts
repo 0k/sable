@@ -36,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   preferences.pronounPillLimit = '3';
+  preferences.showPronouns = true;
 });
 
 async function renderFitted(width: number) {
@@ -121,3 +122,23 @@ test('applies pillClass to visible pills only', async () => {
   expect(container.querySelectorAll('.test-pill')).toHaveLength(3);
   expect(container.querySelectorAll('.pronoun-pill-sizer .test-pill')).toHaveLength(0);
 });
+
+test.each([false, true])(
+  'draws nothing while "Show pronouns" is off, and the pills again once it is on (showAll: %s)',
+  async (showAll) => {
+    preferences.showPronouns = false;
+    containerWidth = 300;
+    const { container } = render(PronounPill, { pronouns, showAll });
+    await tick();
+    await resize();
+
+    expect(container.querySelector('.pronoun-pill-container')).toBeNull();
+    expect(container).toHaveTextContent('');
+
+    preferences.showPronouns = true;
+    await tick();
+    await resize();
+
+    expect(shown(container)).toEqual(['he/him', 'she/her', 'they/them']);
+  }
+);

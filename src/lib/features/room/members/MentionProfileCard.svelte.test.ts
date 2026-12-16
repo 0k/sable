@@ -126,7 +126,42 @@ test('shows pronouns on the profile card but not in the member list', async () =
   try {
     preferences.showPronouns = false;
     await tick();
-    expect(document.querySelector('.profile-pronoun-pill')).toHaveTextContent('they/them');
+    expect(document.querySelector('.profile-pronoun-pill')).toBeNull();
+    expect(document.querySelector('.profile-card-name')).toHaveTextContent('Alice');
+  } finally {
+    preferences.showPronouns = true;
+  }
+});
+
+test('shows the pronouns of a per-message profile on its card only while "Show pronouns" is on', async () => {
+  render(MentionProfileCard, {
+    userId: emptyProfile.user_id,
+    roomId: '!room:example.org',
+    member: null,
+    profile: emptyProfile,
+    pmp: {
+      id: 'kris',
+      display_name: 'Kris',
+      avatar_url: null,
+      pronouns: [{ summary: 'she/her', language: null }],
+      color_on_light: null,
+      color_on_dark: null,
+      has_fallback: false,
+      biography: null,
+      banner_url: null,
+      is_animal: null,
+      has_animal: null,
+      animal_need: null,
+    },
+  });
+  await tick();
+  expect(document.querySelector('.persona-profile-pronoun-pill')).toHaveTextContent('she/her');
+
+  try {
+    preferences.showPronouns = false;
+    await tick();
+    expect(document.querySelector('.persona-profile-pronoun-pill')).toBeNull();
+    expect(document.querySelector('.profile-card-name')).toHaveTextContent('Kris');
   } finally {
     preferences.showPronouns = true;
   }
