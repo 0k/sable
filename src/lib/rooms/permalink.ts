@@ -16,18 +16,12 @@ import {
   matrixLinkParameters,
   parseMatrixLink,
 } from '#lib/rooms/matrix-link.js';
-import { preferences } from '#lib/settings/preferences.svelte.js';
 
+import { type HideableRailEntry, railEntryHidden } from './rail-entries.js';
 import { findRoomByPathId, roomPathParam, roomPathParamFromId } from './room-list.svelte';
 
-/** A rail entry whose rooms Home lists too, so a setting can hide it. */
-type HideableRailEntry = 'unspaced' | 'direct';
-
-/** The rail keeps both entries while Home is off: their rooms would have no list left. */
-export function railEntryHidden(entry: HideableRailEntry): boolean {
-  if (!preferences.showHome) return false;
-  return entry === 'direct' ? !preferences.showDirect : !preferences.showUnspaced;
-}
+// Its own module lets the room list, which this module reads, read it as well.
+export { railEntryHidden };
 
 /** The list holding the rooms outside spaces: their own, or Home once the rail hides it. */
 export function unspacedListPath(): string {

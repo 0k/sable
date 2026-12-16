@@ -1,5 +1,6 @@
 import ArrowsDownUpIcon from 'phosphor-svelte/lib/ArrowsDownUpIcon';
 import ArrowsInLineVerticalIcon from 'phosphor-svelte/lib/ArrowsInLineVerticalIcon';
+import BellSlashIcon from 'phosphor-svelte/lib/BellSlashIcon';
 import BridgeIcon from 'phosphor-svelte/lib/BridgeIcon';
 import CalendarBlankIcon from 'phosphor-svelte/lib/CalendarBlankIcon';
 import ChatTextIcon from 'phosphor-svelte/lib/ChatTextIcon';
@@ -88,6 +89,14 @@ export const sidebarCategory: SettingsCategory = {
       icon: ClockCounterClockwiseIcon,
       name: 'settings.showHomeTimeSeparators',
       description: 'settings.showHomeTimeSeparatorsHint',
+      type: 'boolean',
+    },
+    {
+      key: 'leaveLoweredRoomsOutOfHome',
+      section: 'sidebar',
+      icon: BellSlashIcon,
+      name: 'settings.leaveLoweredRoomsOutOfHome',
+      description: 'settings.leaveLoweredRoomsOutOfHomeHint',
       type: 'boolean',
     },
     {
