@@ -1,14 +1,14 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { redirectPage } from '#lib/features/settings/page-redirect.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
 
   let { children }: { children: Snippet } = $props();
 
   $effect(() => {
     if (!preferences.showHome) {
-      void goto(resolve('/(app)/rooms'), { replace: true });
+      void redirectPage(resolve('/(app)/rooms'));
     }
   });
 </script>

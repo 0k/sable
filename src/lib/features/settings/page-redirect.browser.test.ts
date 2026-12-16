@@ -181,3 +181,35 @@ test('hiding the direct messages leaves the settings open over their list, which
   await expect.element(listBehind('Home')).toBeVisible();
   expect(browserAddress()).toBe('/settings/sidebar');
 });
+
+test('turning Home off leaves the settings open over Home, which becomes the rooms outside spaces', async () => {
+  setPreference('showHome', true);
+  const settings = await openSettingsOver('/home');
+  const entries = history.length;
+
+  const toggle = await flip('Show Home with all rooms');
+
+  const rooms = await expectSettingsKeptOver(settings, toggle, 'Rooms outside spaces', '/rooms');
+  expect(history.length).toBe(entries);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Close', exact: true }));
+
+  await expectClosedOnto(rooms, '/rooms');
+  await expectBackToInbox();
+});
+
+test('turning Home off then on leaves the settings open over each list in turn', async () => {
+  setPreference('showHome', true);
+  setPreference('showUnspaced', false);
+  const settings = await openSettingsOver('/home');
+
+  const toggle = await flip('Show Home with all rooms');
+  await expectSettingsKeptOver(settings, toggle, 'Rooms outside spaces', '/rooms');
+  await flip('Show Home with all rooms');
+  const home = await expectSettingsKeptOver(settings, toggle, 'Home', '/home');
+
+  await userEvent.keyboard('{Escape}');
+
+  await expectClosedOnto(home, '/home');
+  await expectBackToInbox();
+});

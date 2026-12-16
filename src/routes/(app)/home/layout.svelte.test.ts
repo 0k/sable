@@ -4,10 +4,12 @@ import { render, screen } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 
+vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
 import { goto } from '$app/navigation';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
+import { page } from '#lib/test-support/app-state.js';
 import Layout from './+layout.svelte';
 
 afterEach(() => {
@@ -48,4 +50,24 @@ test('redirects when Home is disabled while open', async () => {
 
   expect(goto).toHaveBeenCalledWith('/rooms', { replace: true });
   expect(screen.queryByText('Home content')).not.toBeInTheDocument();
+});
+
+test('moves to the rooms outside spaces under the settings open over Home, which stay open', async () => {
+  setPreference('showHome', true);
+  page.state.settings = { section: 'sidebar' };
+  renderHome();
+  await tick();
+
+  setPreference('showHome', false);
+
+  const state = { settings: { section: 'sidebar' } };
+  await vi.waitFor(() => {
+    expect(goto).toHaveBeenCalledTimes(2);
+  });
+  expect(goto).toHaveBeenNthCalledWith(1, '/rooms', { replace: true, reset: false, state });
+  expect(goto).toHaveBeenNthCalledWith(2, '/settings/sidebar', {
+    shallow: true,
+    replace: true,
+    state,
+  });
 });
