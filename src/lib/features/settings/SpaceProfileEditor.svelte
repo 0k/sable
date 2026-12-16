@@ -13,6 +13,7 @@
   import { COSMETIC_EVENT_TYPES, pronounSets } from '#lib/features/composer/slash-commands.js';
   import { MAX_DISPLAY_NAME_LENGTH } from '#lib/profile/fields.js';
   import { MAX_PRONOUN_INPUT } from '#lib/profile/pronouns.js';
+  import { showsPart } from '#lib/settings/levels.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import MentionProfileCard from '#lib/features/room/members/MentionProfileCard.svelte';
@@ -303,34 +304,36 @@
             </div>
           {/snippet}
           {#snippet pronouns()}
-            <div class="caption-field">
-              <label class="caption" for="space-pronouns">{i18n.t('settings.pronouns')}</label>
-              {#if canSetPronouns}
-                <TextInput
-                  id="space-pronouns"
-                  class="inline-edit hero-pronouns"
-                  bind:value={draft.pronouns}
-                  disabled={loading}
-                  placeholder={i18n.t('room.cosmeticsPronounsPlaceholder')}
-                  maxlength={MAX_PRONOUN_INPUT}
-                />
-              {:else}
-                <Tooltip label={i18n.t('room.cosmeticsNotAllowed')}>
-                  {#snippet trigger({ props })}
-                    <span {...props} class="pronouns-tooltip-trigger">
-                      <TextInput
-                        id="space-pronouns"
-                        class="inline-edit hero-pronouns"
-                        bind:value={draft.pronouns}
-                        disabled
-                        placeholder={i18n.t('room.cosmeticsPronounsPlaceholder')}
-                        maxlength={MAX_PRONOUN_INPUT}
-                      />
-                    </span>
-                  {/snippet}
-                </Tooltip>
-              {/if}
-            </div>
+            {#if showsPart('profile.space-pronouns')}
+              <div class="caption-field">
+                <label class="caption" for="space-pronouns">{i18n.t('settings.pronouns')}</label>
+                {#if canSetPronouns}
+                  <TextInput
+                    id="space-pronouns"
+                    class="inline-edit hero-pronouns"
+                    bind:value={draft.pronouns}
+                    disabled={loading}
+                    placeholder={i18n.t('room.cosmeticsPronounsPlaceholder')}
+                    maxlength={MAX_PRONOUN_INPUT}
+                  />
+                {:else}
+                  <Tooltip label={i18n.t('room.cosmeticsNotAllowed')}>
+                    {#snippet trigger({ props })}
+                      <span {...props} class="pronouns-tooltip-trigger">
+                        <TextInput
+                          id="space-pronouns"
+                          class="inline-edit hero-pronouns"
+                          bind:value={draft.pronouns}
+                          disabled
+                          placeholder={i18n.t('room.cosmeticsPronounsPlaceholder')}
+                          maxlength={MAX_PRONOUN_INPUT}
+                        />
+                      </span>
+                    {/snippet}
+                  </Tooltip>
+                {/if}
+              </div>
+            {/if}
           {/snippet}
           {#snippet actions()}
             <label class="file-button btn btn-secondary btn-small">

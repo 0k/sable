@@ -15,6 +15,7 @@
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import { parsePronouns } from '#lib/personas/pronouns.js';
   import { MAX_PRONOUN_INPUT, pronounText } from '#lib/profile/pronouns.js';
+  import { showsPart } from '#lib/settings/levels.svelte.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -191,7 +192,10 @@
           id: persona?.id ?? crypto.randomUUID(),
           display_name: displayName,
           avatar_url: avatarUrl,
-          pronouns: parsePronouns(pronouns),
+          // Reading a field back rewrites what it holds: only a field that shows is read.
+          pronouns: showsPart('personas.pronouns')
+            ? parsePronouns(pronouns)
+            : (persona?.pronouns ?? []),
           color_on_light: hexColorOrEmpty(colorLight) || null,
           color_on_dark: hexColorOrEmpty(colorDark) || null,
           triggers: triggers
@@ -270,16 +274,18 @@
       <small>{i18n.t('personas.nameHint')}</small>
     </label>
 
-    <label class="field">
-      <span>{i18n.t('personas.pronouns')}</span>
-      <TextInput
-        name="persona-pronouns"
-        bind:value={pronouns}
-        autocomplete="off"
-        placeholder={i18n.t('common.pronounsPlaceholder')}
-        maxlength={MAX_PRONOUN_INPUT}
-      />
-    </label>
+    {#if showsPart('personas.pronouns')}
+      <label class="field">
+        <span>{i18n.t('personas.pronouns')}</span>
+        <TextInput
+          name="persona-pronouns"
+          bind:value={pronouns}
+          autocomplete="off"
+          placeholder={i18n.t('common.pronounsPlaceholder')}
+          maxlength={MAX_PRONOUN_INPUT}
+        />
+      </label>
+    {/if}
 
     <div class="colors">
       <ColorSetting

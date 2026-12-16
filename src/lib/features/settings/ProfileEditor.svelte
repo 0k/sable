@@ -20,6 +20,7 @@
     truncateUtf8,
   } from '#lib/profile/fields.js';
   import { MAX_PRONOUN_INPUT, pronounSets, pronounText } from '#lib/profile/pronouns.js';
+  import { showsPart } from '#lib/settings/levels.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import MentionProfileCard from '#lib/features/room/members/MentionProfileCard.svelte';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -370,6 +371,14 @@
 
 <svelte:window onkeydown={saveShortcut} />
 
+<!-- Given to the card only while it shows: an empty one would still frame its place. -->
+{#snippet biography()}
+  <div class="caption-field">
+    <label class="caption" for="account-bio">{i18n.t('settings.biography')}</label>
+    <BioEditor id="account-bio" bind:value={draft.bio} />
+  </div>
+{/snippet}
+
 <SettingsSection
   title={i18n.t('settings.profile')}
   headingId="account-profile"
@@ -454,6 +463,7 @@
           heroBrightness={draft.hero ? draft.brightness : null}
           nameColorLight={draft.light || null}
           nameColorDark={draft.dark || null}
+          children={showsPart('profile.biography') ? biography : undefined}
         >
           {#snippet statusField()}
             <div class="status-input">
@@ -485,43 +495,45 @@
             </div>
           {/snippet}
           {#snippet pronouns()}
-            <div class="caption-field">
-              <label class="caption" for="account-pronouns">{i18n.t('settings.pronouns')}</label>
-              <TextInput
-                id="account-pronouns"
-                class="inline-edit hero-pronouns"
-                bind:value={draft.pronouns}
-                aria-describedby="account-pronouns-hint"
-                placeholder={i18n.t('settings.pronounsAdd')}
-                maxlength={MAX_PRONOUN_INPUT}
-              />
-              <span id="account-pronouns-hint" class="sr-only">
-                {i18n.t('settings.pronounsHint')}
-              </span>
-            </div>
+            {#if showsPart('profile.pronouns')}
+              <div class="caption-field">
+                <label class="caption" for="account-pronouns">{i18n.t('settings.pronouns')}</label>
+                <TextInput
+                  id="account-pronouns"
+                  class="inline-edit hero-pronouns"
+                  bind:value={draft.pronouns}
+                  aria-describedby="account-pronouns-hint"
+                  placeholder={i18n.t('settings.pronounsAdd')}
+                  maxlength={MAX_PRONOUN_INPUT}
+                />
+                <span id="account-pronouns-hint" class="sr-only"
+                  >{i18n.t('settings.pronounsHint')}</span
+                >
+              </div>
+            {/if}
           {/snippet}
           {#snippet meta()}
-            <div class="caption-field">
-              <label class="caption" for="account-timezone">{i18n.t('settings.timezone')}</label>
-              <div class="timezone-row">
-                <Select
-                  id="account-timezone"
-                  class="inline-edit timezone-select"
-                  items={zoneItems}
-                  bind:value={draft.timezone}
-                  placeholder={i18n.t('settings.timezoneNotSet')}
-                />
-                {#if draft.timezone}<Button
-                    variant="ghost"
-                    size="small"
-                    onclick={() => {
-                      draft.timezone = '';
-                    }}
-                  >
-                    {i18n.t('settings.removeTimezone')}
-                  </Button>{/if}
+            {#if showsPart('profile.timezone')}
+              <div class="caption-field">
+                <label class="caption" for="account-timezone">{i18n.t('settings.timezone')}</label>
+                <div class="timezone-row">
+                  <Select
+                    id="account-timezone"
+                    class="inline-edit timezone-select"
+                    items={zoneItems}
+                    bind:value={draft.timezone}
+                    placeholder={i18n.t('settings.timezoneNotSet')}
+                  />
+                  {#if draft.timezone}<Button
+                      variant="ghost"
+                      size="small"
+                      onclick={() => {
+                        draft.timezone = '';
+                      }}>{i18n.t('settings.removeTimezone')}</Button
+                    >{/if}
+                </div>
               </div>
-            </div>
+            {/if}
           {/snippet}
           {#snippet actions()}
             <label class="file-button btn btn-secondary btn-small">
@@ -539,33 +551,33 @@
               />
               {i18n.t(hasAvatar ? 'common.changeAvatar' : 'settings.uploadAvatar')}
             </label>
-            {#if hasAvatar}<Button variant="secondary" size="small" onclick={removeAvatar}>
-                {i18n.t('common.removeAvatar')}
-              </Button>{/if}
-            <label class="file-button btn btn-secondary btn-small">
-              <input
-                {@attach nativeFilePicker}
-                type="file"
-                accept="image/*"
-                disabled={uploadingBanner}
-                onchange={(event: Event & { currentTarget: HTMLInputElement }) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = '';
-                  if (file) void stageBanner(file);
-                }}
-              />
-              {draft.banner ? i18n.t('common.changeBanner') : i18n.t('settings.saveBanner')}
-            </label>
-            {#if draft.banner}<Button
-                variant="secondary"
-                size="small"
-                loading={uploadingBanner}
-                onclick={() => {
-                  draft.banner = null;
-                }}
-              >
-                {i18n.t('common.removeBanner')}
-              </Button>{/if}
+            {#if hasAvatar}<Button variant="secondary" size="small" onclick={removeAvatar}
+                >{i18n.t('common.removeAvatar')}</Button
+              >{/if}
+            {#if showsPart('profile.banner')}
+              <label class="file-button btn btn-secondary btn-small">
+                <input
+                  {@attach nativeFilePicker}
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingBanner}
+                  onchange={(event: Event & { currentTarget: HTMLInputElement }) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    if (file) void stageBanner(file);
+                  }}
+                />
+                {draft.banner ? i18n.t('common.changeBanner') : i18n.t('settings.saveBanner')}
+              </label>
+              {#if draft.banner}<Button
+                  variant="secondary"
+                  size="small"
+                  loading={uploadingBanner}
+                  onclick={() => {
+                    draft.banner = null;
+                  }}>{i18n.t('common.removeBanner')}</Button
+                >{/if}
+            {/if}
           {/snippet}
           {#snippet footer()}
             <div class="card-fields">
@@ -652,95 +664,88 @@
               </fieldset>
             </div>
           {/snippet}
-
-          <div class="caption-field">
-            <label class="caption" for="account-bio">{i18n.t('settings.biography')}</label>
-            <BioEditor id="account-bio" bind:value={draft.bio} />
-          </div>
         </ProfileCard>
       </div>
-      <div class="settings-form">
-        <fieldset class="group">
-          <legend>{i18n.t('settings.otherProfileFields')}</legend>
-          <p class="settings-note">
-            {i18n.t('settings.otherProfileFieldsDescription')}
-            <span aria-label={i18n.t('settings.otherProfileFieldsKaomojiTranslation')}>
-              {i18n.t('settings.otherProfileFieldsKaomoji')}
-            </span>
-          </p>
-          {#if draft.extra.length}
-            <div class="extra-list" {@attach scrollHint}>
-              {#each draft.extra as field (field.key)}
-                <Button
-                  variant={editKey?.original === field.key ? 'primary' : 'ghost'}
-                  size="small"
-                  class="choice"
-                  aria-pressed={editKey?.original === field.key}
-                  block
-                  onclick={() => {
-                    editKey = { key: field.key, value: field.value, original: field.key };
-                  }}
-                >
-                  {field.key}
-                </Button>
-              {/each}
-            </div>
-          {/if}
-          {#if editKey !== undefined}
-            <div class="extra-edit">
-              <TextInput
-                bind:value={editKey.key}
-                maxlength={256}
-                aria-label={i18n.t('settings.otherProfileFieldsKeyPlaceholder')}
-                placeholder={i18n.t('settings.otherProfileFieldsKeyPlaceholder')}
-                onkeydown={(event) => {
-                  if (event.key !== 'Enter' || isComposingKey(event)) return;
-                  event.preventDefault();
-                  commitExtra();
-                }}
-              />
-              <TextArea
-                bind:value={editKey.value}
-                rows={5}
-                maxlength={5000}
-                aria-label={i18n.t('settings.otherProfileFieldsValuePlaceholder')}
-                placeholder={i18n.t('settings.otherProfileFieldsValuePlaceholder')}
-              />
-              <div class="extra-buttons">
-                <Button size="small" onclick={commitExtra}>
-                  {i18n.t('settings.otherProfileFieldsDone')}
-                </Button>
-                <Button
-                  variant="danger"
-                  size="small"
-                  aria-label={i18n.t('settings.otherProfileFieldsRemove')}
-                  onclick={removeExtra}
-                >
-                  {i18n.t('common.remove')}
-                </Button>
-                <Button
-                  size="small"
-                  aria-label={i18n.t('settings.otherProfileFieldsCancel')}
-                  onclick={() => (editKey = undefined)}
-                >
-                  {i18n.t('common.cancel')}
-                </Button>
-              </div>
-            </div>
-          {:else}
-            <div>
-              <Button
-                size="small"
-                onclick={() => {
-                  editKey = { key: '', value: '', original: '' };
-                }}
+      {#if showsPart('profile.other-fields')}
+        <div class="settings-form">
+          <fieldset class="group">
+            <legend>{i18n.t('settings.otherProfileFields')}</legend>
+            <p class="settings-note">
+              {i18n.t('settings.otherProfileFieldsDescription')}
+              <span aria-label={i18n.t('settings.otherProfileFieldsKaomojiTranslation')}
+                >{i18n.t('settings.otherProfileFieldsKaomoji')}</span
               >
-                {i18n.t('common.add')}
-              </Button>
-            </div>
-          {/if}
-        </fieldset>
-      </div>
+            </p>
+            {#if draft.extra.length}
+              <div class="extra-list" {@attach scrollHint}>
+                {#each draft.extra as field (field.key)}
+                  <Button
+                    variant={editKey?.original === field.key ? 'primary' : 'ghost'}
+                    size="small"
+                    class="choice"
+                    aria-pressed={editKey?.original === field.key}
+                    block
+                    onclick={() => {
+                      editKey = { key: field.key, value: field.value, original: field.key };
+                    }}
+                  >
+                    {field.key}
+                  </Button>
+                {/each}
+              </div>
+            {/if}
+            {#if editKey !== undefined}
+              <div class="extra-edit">
+                <TextInput
+                  bind:value={editKey.key}
+                  maxlength={256}
+                  aria-label={i18n.t('settings.otherProfileFieldsKeyPlaceholder')}
+                  placeholder={i18n.t('settings.otherProfileFieldsKeyPlaceholder')}
+                  onkeydown={(event) => {
+                    if (event.key !== 'Enter' || isComposingKey(event)) return;
+                    event.preventDefault();
+                    commitExtra();
+                  }}
+                />
+                <TextArea
+                  bind:value={editKey.value}
+                  rows={5}
+                  maxlength={5000}
+                  aria-label={i18n.t('settings.otherProfileFieldsValuePlaceholder')}
+                  placeholder={i18n.t('settings.otherProfileFieldsValuePlaceholder')}
+                />
+                <div class="extra-buttons">
+                  <Button size="small" onclick={commitExtra}
+                    >{i18n.t('settings.otherProfileFieldsDone')}</Button
+                  >
+                  <Button
+                    variant="danger"
+                    size="small"
+                    aria-label={i18n.t('settings.otherProfileFieldsRemove')}
+                    onclick={removeExtra}>{i18n.t('common.remove')}</Button
+                  >
+                  <Button
+                    size="small"
+                    aria-label={i18n.t('settings.otherProfileFieldsCancel')}
+                    onclick={() => (editKey = undefined)}
+                  >
+                    {i18n.t('common.cancel')}
+                  </Button>
+                </div>
+              </div>
+            {:else}
+              <div>
+                <Button
+                  size="small"
+                  onclick={() => {
+                    editKey = { key: '', value: '', original: '' };
+                  }}>{i18n.t('common.add')}</Button
+                >
+              </div>
+            {/if}
+          </fieldset>
+        </div>
+      {/if}
       <div class="actions">
         {#if error}<p class="actions-note critical" role="alert">{error}</p>
         {:else if dirty}<p class="actions-note" role="status">

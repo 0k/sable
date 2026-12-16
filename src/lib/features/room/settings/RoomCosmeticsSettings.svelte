@@ -12,6 +12,7 @@
   import { COSMETIC_EVENT_TYPES, pronounSets } from '#lib/features/composer/slash-commands.js';
   import { MAX_DISPLAY_NAME_LENGTH } from '#lib/profile/fields.js';
   import { MAX_PRONOUN_INPUT } from '#lib/profile/pronouns.js';
+  import { showsPart } from '#lib/settings/levels.svelte.js';
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import ColorSetting from '#lib/ui/ColorSetting.svelte';
   import { i18n } from '#lib/i18n.js';
@@ -94,6 +95,8 @@
   let canSetPronouns = $derived(
     canSendState(effectiveLevels, ownLevel, COSMETIC_EVENT_TYPES.pronoun)
   );
+  /** Left out by the deployment's `settingsLevels`, pronouns are neither shown, set nor cleared. */
+  let offersPronouns = $derived(showsPart('room-cosmetics.pronouns'));
   let applyTargets = $derived(room ? (roomList.section(room.room_id)?.descendants ?? []) : []);
   let applyDescription = $derived.by(() => {
     if (saving === 'apply' && applied)
@@ -278,7 +281,7 @@
         colorOnLight = '';
         colorOnDark = '';
       }
-      if (canSetPronouns && savedPronouns !== '') {
+      if (offersPronouns && canSetPronouns && savedPronouns !== '') {
         await core.rpc.members.setPronouns({
           room_id: target,
           pronouns: [],
@@ -407,35 +410,37 @@
           />
         </li>
       {/if}
-      <SettingsRow
-        title={i18n.t('room.cosmeticsPronouns')}
-        description={canSetPronouns
-          ? i18n.t('room.cosmeticsPronounsHint')
-          : i18n.t('room.cosmeticsNotAllowed')}
-        disabled={!canSetPronouns}
-        wide
-      >
-        <div class="inline-field">
-          <TextInput
-            id={`${uid}-pronouns`}
-            bind:value={pronouns}
-            disabled={!canSetPronouns}
-            placeholder={i18n.t('room.cosmeticsPronounsPlaceholder')}
-            maxlength={MAX_PRONOUN_INPUT}
-            aria-label={i18n.t('room.cosmeticsPronouns')}
-          />
-          <Button
-            variant="secondary"
-            disabled={!canSetPronouns || pronouns === savedPronouns || saving === 'pronouns'}
-            onclick={savePronouns}
-          >
-            {i18n.t('common.save')}
-          </Button>
-        </div>
-      </SettingsRow>
+      {#if offersPronouns}
+        <SettingsRow
+          title={i18n.t('room.cosmeticsPronouns')}
+          description={canSetPronouns
+            ? i18n.t('room.cosmeticsPronounsHint')
+            : i18n.t('room.cosmeticsNotAllowed')}
+          disabled={!canSetPronouns}
+          wide
+        >
+          <div class="inline-field">
+            <TextInput
+              id={`${uid}-pronouns`}
+              bind:value={pronouns}
+              disabled={!canSetPronouns}
+              placeholder={i18n.t('room.cosmeticsPronounsPlaceholder')}
+              maxlength={MAX_PRONOUN_INPUT}
+              aria-label={i18n.t('room.cosmeticsPronouns')}
+            />
+            <Button
+              variant="secondary"
+              disabled={!canSetPronouns || pronouns === savedPronouns || saving === 'pronouns'}
+              onclick={savePronouns}>{i18n.t('common.save')}</Button
+            >
+          </div>
+        </SettingsRow>
+      {/if}
       <SettingsRow
         title={i18n.t('room.cosmeticsReset')}
-        description={i18n.t('room.cosmeticsResetHint')}
+        description={i18n.t(
+          offersPronouns ? 'room.cosmeticsResetHint' : 'room.cosmeticsResetHintLook'
+        )}
       >
         <Button size="small" disabled={saving !== null} onclick={resetLook}>
           {i18n.t('common.reset')}
@@ -466,7 +471,8 @@
     </SettingsSection>
   {/if}
 
-  {#if canManage}
+  <!-- Pronouns are all this section lets members set. -->
+  {#if canManage && offersPronouns}
     <SettingsSection
       headingId="room-settings-cosmetics-members"
       title={i18n.t('room.cosmeticsMembersTitle')}

@@ -1,5 +1,6 @@
-// Prints every settings page, custom panel and setting of this build with what
-// the settings policy decides for it, or checks that policy against the build.
+// Prints every settings page, custom panel, part of one and setting of this
+// build with what the settings policy decides for it, or checks that policy
+// against the build.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -16,15 +17,17 @@ Prints every settings page, section, custom panel and setting of this build,
 in the order of the settings, with what POLICY decides for each of them: its
 level (shown, advanced or hidden) and where that level comes from, the default
 and the lock the policy gives it, its built-in default and its English name.
+The parts of a panel follow it, and those of screens outside the settings
+pages close the listing.
 
 POLICY is settings-policy.json next to this script, unless another file is
 named.
 
   --check   print only what the policy does not name, one per line
 
-Fails when the policy names a setting, a panel or a page this build does not
-have, gives a setting a value it does not take, or names something a level
-cannot reach. Needs a checkout with its dependencies installed and its
+Fails when the policy names a setting, a panel, a part or a page this build
+does not have, gives a setting a value it does not take, or names something a
+level cannot reach. Needs a checkout with its dependencies installed and its
 WebAssembly bindings built.`;
 
 function fail(message) {
@@ -73,6 +76,8 @@ const result = JSON.parse(written);
 process.stdout.write(check ? result.unnamed.map((name) => `${name}\n`).join('') : result.listing);
 for (const warning of result.warnings) console.error(`Warning: ${warning}`);
 if (check) {
-  console.error(`The policy does not name ${result.unnamed.length} pages, panels and settings.`);
+  console.error(
+    `The policy does not name ${result.unnamed.length} pages, panels, parts and settings.`
+  );
 }
 if (result.errors.length > 0) fail(`'${policy}':\n  ${result.errors.join('\n  ')}`);

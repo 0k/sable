@@ -1,8 +1,15 @@
 import type { SettingsLevel, SettingsLevels } from '#lib/config/runtime-config.js';
 import { preferences } from './preferences.svelte.js';
+import type { SettingsPart } from './registry/parts.js';
 
 /** Upstream's behaviour, and what a `config.json` without `settingsLevels` asks for. */
-const EVERYTHING_SHOWN: SettingsLevels = { default: 'shown', settings: {}, panels: {}, pages: {} };
+const EVERYTHING_SHOWN: SettingsLevels = {
+  default: 'shown',
+  settings: {},
+  panels: {},
+  parts: {},
+  pages: {},
+};
 
 let levels = $state.raw(EVERYTHING_SHOWN);
 
@@ -25,6 +32,13 @@ export function showsPanel(id: string): boolean {
   return shows(levels.panels[id] ?? levels.default);
 }
 
+/** A part left unnamed has no level of its own, not even the default one: it shows with
+    what holds it, so that a deployment naming no part gets upstream's panels whole. */
+export function showsPart(id: SettingsPart): boolean {
+  const level = levels.parts[id];
+  return level === undefined || shows(level);
+}
+
 /** A page left unnamed has no level of its own: it shows whenever it has something to show. */
 export function showsPage(id: string): boolean {
   const level = levels.pages[id];
@@ -33,7 +47,7 @@ export function showsPage(id: string): boolean {
 
 /** Whether turning advanced settings on can show anything. */
 export function offersAdvancedSettings(): boolean {
-  const named = [levels.settings, levels.panels, levels.pages].flatMap((names) =>
+  const named = [levels.settings, levels.panels, levels.parts, levels.pages].flatMap((names) =>
     Object.values(names)
   );
   return [levels.default, ...named].includes('advanced');
