@@ -80,7 +80,7 @@ test.each([
     'Leave rooms with lowered notifications out of Home',
     'leaveLoweredRoomsOutOfHome',
     false,
-    'Muted rooms always, and rooms notifying for mentions only until they hold an unread mention, whether that level is their own, their space’s or your default. Every other list keeps them.',
+    'Muted rooms, and rooms notifying for mentions only until they hold an unread mention, whether that level is their own, their space’s or your default. They leave Home only when another list shown still holds them.',
   ],
   [
     'Folding a group hides all its rooms',

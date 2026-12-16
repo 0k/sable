@@ -22,8 +22,8 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 import { preferences } from '#lib/settings/preferences.svelte.js';
 
 import { ungroupedFavouriteLists } from './favourite-grouping.svelte.js';
-import { railEntryHidden } from './permalink.js';
 import { quietRooms, shownRooms } from './quiet-rooms.svelte.js';
+import { railEntryHidden } from './rail-entries.js';
 import { spaceSorts } from './space-sorts.svelte.js';
 import {
   readRoomListSnapshot,

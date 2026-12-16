@@ -2738,7 +2738,7 @@
     "showHomeTimeSeparators": "Time separators in Home",
     "showHomeTimeSeparatorsHint": "Under “Recent activity”, marks where the last hour, today, yesterday and earlier periods begin.",
     "leaveLoweredRoomsOutOfHome": "Leave rooms with lowered notifications out of Home",
-    "leaveLoweredRoomsOutOfHomeHint": "Muted rooms always, and rooms notifying for mentions only until they hold an unread mention, whether that level is their own, their space’s or your default. Every other list keeps them.",
+    "leaveLoweredRoomsOutOfHomeHint": "Muted rooms, and rooms notifying for mentions only until they hold an unread mention, whether that level is their own, their space’s or your default. They leave Home only when another list shown still holds them.",
     "foldHidesAllRooms": "Folding a group hides all its rooms",
     "foldHidesAllRoomsHint": "The open room and those with unread messages too, which a folded group otherwise keeps. Its heading then shows their unread badge.",
     "restoreLastRoom": "Restore last viewed room",
