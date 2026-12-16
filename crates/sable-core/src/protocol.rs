@@ -1149,6 +1149,8 @@ pub struct RoomListOptionsView {
     /// Shows the unread dot even where the default or a quiet space would hide it.
     #[cfg_attr(feature = "typegen", specta(type = Vec<String>))]
     pub shown_rooms: Vec<OwnedRoomId>,
+    /// Home then lists no muted room, and a mentions-only one only while a mention is unread.
+    pub lowered_out_of_home: bool,
 }
 
 impl Default for RoomListOptionsView {
@@ -1164,6 +1166,7 @@ impl Default for RoomListOptionsView {
             badge_default_group: BadgeModeView::Mentions,
             quiet_rooms: Vec::new(),
             shown_rooms: Vec::new(),
+            lowered_out_of_home: false,
         }
     }
 }

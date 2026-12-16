@@ -4,6 +4,7 @@ import type { CoreClient } from '#lib/core/client.svelte.js';
 import type { RoomListItemView } from '#src/generated/protocol';
 
 import { countNotifications, notifications } from '#lib/features/inbox/inbox.js';
+import { applyDeploymentDefaults } from '#lib/settings/preferences.svelte.js';
 
 import { RoomList, hasDirectRoom, roomListOptions, roomPathId } from './room-list.svelte.js';
 import { withCounts } from './summary-fixtures.js';
@@ -677,6 +678,17 @@ test('subscribes with the room list options and resends them when they change', 
   roomList.setOptions({ ...options, subspace_depth: options.subspace_depth + 1 });
   expect(setRoomListOptions).toHaveBeenCalledTimes(1);
   roomList.stop();
+});
+
+test('asks for the rooms with lowered notifications to be left out of Home once the setting is on, as a deployment may have it', () => {
+  expect(roomListOptions().lowered_out_of_home).toBe(false);
+
+  applyDeploymentDefaults({ leaveLoweredRoomsOutOfHome: true });
+  try {
+    expect(roomListOptions().lowered_out_of_home).toBe(true);
+  } finally {
+    applyDeploymentDefaults({});
+  }
 });
 
 test('warms each visible room once, batched into one command', () => {

@@ -9,6 +9,7 @@
       "showHomeRoomsHeading",
       "showHomeSort",
       "showHomeTimeSeparators",
+      "leaveLoweredRoomsOutOfHome",
       "foldHidesAllRooms",
       "showThreadLatestReply"
     ],

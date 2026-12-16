@@ -1505,6 +1505,8 @@ export type RoomListOptionsView = {
 	quiet_rooms: string[],
 	/**  Shows the unread dot even where the default or a quiet space would hide it. */
 	shown_rooms: string[],
+	/**  Home then lists no muted room, and a mentions-only one only while a mention is unread. */
+	lowered_out_of_home: boolean,
 };
 
 export type RoomOpenView = {

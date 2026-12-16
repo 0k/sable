@@ -15,6 +15,7 @@
     "showHomeRoomsHeading": false,
     "showHomeSort": false,
     "showHomeTimeSeparators": true,
+    "leaveLoweredRoomsOutOfHome": true,
     "foldHidesAllRooms": true,
     "notificationContent": true
   },
@@ -51,6 +52,7 @@
       "showHomeRoomsHeading": "advanced",
       "showHomeSort": "advanced",
       "showHomeTimeSeparators": "advanced",
+      "leaveLoweredRoomsOutOfHome": "advanced",
       "foldHidesAllRooms": "advanced",
       "showThreadLatestReply": "advanced",
       "showPronouns": "hidden",

@@ -45,6 +45,7 @@ export function roomListOptions(): RoomListOptionsView {
     badge_default_group: preferences.badgeDefaultGroup,
     quiet_rooms: quietRooms(),
     shown_rooms: shownRooms(),
+    lowered_out_of_home: preferences.leaveLoweredRoomsOutOfHome,
   };
 }
 
