@@ -70,6 +70,18 @@
       "chat-background": "advanced",
       "font": "advanced"
     },
+    "parts": {
+      "profile.pronouns": "hidden",
+      "profile.timezone": "advanced",
+      "profile.biography": "advanced",
+      "profile.banner": "advanced",
+      "profile.other-fields": "advanced",
+      "profile.space-pronouns": "hidden",
+      "personas.pronouns": "hidden",
+      "personas.import-pronouns": "hidden",
+      "setup.pronouns": "hidden",
+      "room-cosmetics.pronouns": "hidden"
+    },
     "pages": {
       "personas": "advanced"
     }
