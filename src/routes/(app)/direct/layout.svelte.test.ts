@@ -9,7 +9,7 @@ vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
 import { goto } from '$app/navigation';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
-import { visit } from '#lib/test-support/app-state.js';
+import { page, visit } from '#lib/test-support/app-state.js';
 import Layout from './+layout.svelte';
 
 afterEach(() => {
@@ -71,4 +71,26 @@ test('moves to Home when the rail entry is hidden while a chat is open', async (
 
   expect(goto).toHaveBeenCalledWith('/home/!dm%3Aexample.org', { replace: true });
   expect(screen.queryByText('Direct content')).not.toBeInTheDocument();
+});
+
+test('moves to Home under the settings open over a chat, which stay open', async () => {
+  setPreference('showHome', true);
+  setPreference('showDirect', false);
+  page.state.settings = { section: 'sidebar' };
+  renderDirect('/direct/!dm%3Aexample.org');
+
+  const state = { settings: { section: 'sidebar' } };
+  await vi.waitFor(() => {
+    expect(goto).toHaveBeenCalledTimes(2);
+  });
+  expect(goto).toHaveBeenNthCalledWith(1, '/home/!dm%3Aexample.org', {
+    replace: true,
+    reset: false,
+    state,
+  });
+  expect(goto).toHaveBeenNthCalledWith(2, '/settings/sidebar', {
+    shallow: true,
+    replace: true,
+    state,
+  });
 });

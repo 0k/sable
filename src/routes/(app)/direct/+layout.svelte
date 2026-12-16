@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { redirectPage } from '#lib/features/settings/page-redirect.svelte.js';
   import { homePathFor } from '#lib/rooms/permalink.js';
 
   let { children }: { children: Snippet } = $props();
@@ -9,8 +9,7 @@
   let home = $derived(homePathFor('direct', page.url));
 
   $effect(() => {
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- homePathFor() resolves the route itself
-    if (home !== null) void goto(home, { replace: true });
+    if (home !== null) void redirectPage(home);
   });
 </script>
 
