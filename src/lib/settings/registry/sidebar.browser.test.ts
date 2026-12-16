@@ -21,6 +21,7 @@ afterEach(() => {
   setPreference('showHomeRoomsHeading', true);
   setPreference('showHomeSort', true);
   setPreference('showHomeTimeSeparators', false);
+  setPreference('leaveLoweredRoomsOutOfHome', false);
   setPreference('foldHidesAllRooms', false);
   localStorage.removeItem('sable-preferences');
 });
@@ -74,6 +75,12 @@ test.each([
     'showHomeTimeSeparators',
     false,
     'Under “Recent activity”, marks where the last hour, today, yesterday and earlier periods begin.',
+  ],
+  [
+    'Leave rooms with lowered notifications out of Home',
+    'leaveLoweredRoomsOutOfHome',
+    false,
+    'Muted rooms, and rooms notifying for mentions only until they hold an unread mention, whether that level is their own, their space’s or your default. They leave Home only when another list shown still holds them.',
   ],
   [
     'Folding a group hides all its rooms',

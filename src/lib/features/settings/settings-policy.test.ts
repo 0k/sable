@@ -827,6 +827,14 @@ describe('the settings policy of our builds', () => {
     });
   });
 
+  it('leaves the rooms with lowered notifications out of Home, which the code lists with the others, as an advanced setting', () => {
+    expect(DEFAULTS.leaveLoweredRoomsOutOfHome).toBe(false);
+    expect(readPolicy(POLICY)).toMatchObject({
+      settingsDefaults: { leaveLoweredRoomsOutOfHome: true },
+      settingsLevels: { settings: { leaveLoweredRoomsOutOfHome: 'advanced' } },
+    });
+  });
+
   /** Where the policy of our builds leaves each of these settings, panels and pages. */
   function decided(names: readonly string[]) {
     const { pages, warnings } = review(catalog, readPolicy(POLICY));
