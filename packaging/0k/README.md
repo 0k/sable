@@ -20,7 +20,11 @@ those people need, with defaults chosen for them. It holds three keys of
   `default` to every setting and panel they leave unnamed. The settings a
   panel draws take its level. `pages` gives a level to a whole page, which
   caps the level of what the page holds; a page left unnamed shows whenever it
-  has something to show.
+  has something to show. `parts` gives a level to what a panel, or a screen
+  outside the settings pages, holds besides settings: the fields of the
+  profile editor, for instance. A part is named after what holds it
+  (`profile.timezone`), and `default` does not reach it: left unnamed, it
+  shows whenever what holds it does.
 
 "Advanced settings" is the first row of the page the settings then title
 "Advanced" (upstream's "Developer" page, `developer`), above the developer
@@ -29,7 +33,8 @@ may not hide its page: the advanced settings would be out of reach.
 
 A level only says where a setting shows. A hidden setting keeps its value, its
 default and its lock, and what changes it from outside the settings pages
-still works.
+still works. A field left out by the level of its part keeps its value too:
+saving the others does not change it.
 
 [`apply-settings-policy.mjs`](apply-settings-policy.mjs) lays the policy over
 a built `config.json`, objects merged key by key at every depth. Every build
@@ -47,18 +52,21 @@ it serves.
 ### Reviewing it
 
 ```sh
-node packaging/0k/list-settings.mjs           # every page, panel and setting, and what the policy decides
+node packaging/0k/list-settings.mjs           # every page, panel, part and setting, and what the policy decides
 node packaging/0k/list-settings.mjs --check   # only what the policy does not name
 ```
 
 The first prints, in the order of the settings, the level of each of them
 and where it comes from (`named`, `not named`, its `page`, its `panel`), the
 default and the lock the policy gives it, its built-in default and its English
-name. Both fail when the policy names a setting, a panel or a page this build
-does not have, or gives a setting a value it does not take, and so do the
-tests (`src/lib/features/settings/settings-policy.test.ts`). `--check` lists
-what the policy leaves at its `default` level: compare its output before and
-after moving to a new Sable release to see what that release added.
+name. The parts of a panel follow it, and those of screens outside the
+settings pages close the listing. Both fail when the policy names a setting,
+a panel, a part or a page this build does not have, or gives a setting a value
+it does not take, and so do the tests
+(`src/lib/features/settings/settings-policy.test.ts`). `--check` lists what
+the policy does not name, which is left at its `default` level, or, for a
+part, shown with what holds it: compare its output before and after moving to
+a new Sable release to see what that release added.
 
 ## Android and Linux apps
 

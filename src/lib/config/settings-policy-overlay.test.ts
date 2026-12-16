@@ -53,6 +53,7 @@ describe('laying the settings policy over a built config.json', () => {
         settingsLevels: {
           default: 'shown',
           settings: { theme: 'hidden', layout: 'advanced' },
+          parts: { 'profile.banner': 'hidden', 'profile.timezone': 'shown' },
           pages: { developer: 'hidden' },
         },
       },
@@ -62,6 +63,7 @@ describe('laying the settings policy over a built config.json', () => {
           default: 'advanced',
           settings: { theme: 'shown' },
           panels: { font: 'hidden' },
+          parts: { 'profile.pronouns': 'hidden', 'profile.timezone': 'advanced' },
         },
       }
     );
@@ -76,6 +78,11 @@ describe('laying the settings policy over a built config.json', () => {
         default: 'advanced',
         settings: { theme: 'shown', layout: 'advanced' },
         panels: { font: 'hidden' },
+        parts: {
+          'profile.banner': 'hidden',
+          'profile.timezone': 'advanced',
+          'profile.pronouns': 'hidden',
+        },
         pages: { developer: 'hidden' },
       },
     });
@@ -131,9 +138,14 @@ describe('laying the settings policy over a built config.json', () => {
       'settingsLevels.default',
     ],
     [
+      'a level of a part that does not exist',
+      { settingsLevels: { parts: { 'profile.pronouns': 'gone' } } },
+      'settingsLevels.parts.profile.pronouns',
+    ],
+    [
       'an unknown kind of level',
-      { settingsLevels: { parts: { pronouns: 'hidden' } } },
-      'settingsLevels.parts',
+      { settingsLevels: { fields: { pronouns: 'hidden' } } },
+      'settingsLevels.fields',
     ],
     ['defaults that are not an object', { settingsDefaults: ['theme'] }, 'settingsDefaults'],
     ['no object at all', ['settingsDefaults'], 'JSON object'],

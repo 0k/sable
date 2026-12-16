@@ -39,17 +39,27 @@ vi.mock('#lib/personas/personas.svelte.js', () => ({
   usePersonaStore: () => ({ personas: mocks.list, loading: false, error: null, ...mocks }),
 }));
 
+import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
 import { personaFromPluralkit } from '#lib/personas/pluralkit.js';
+import { applySettingsLevels } from '#lib/settings/levels.svelte.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import PersonaSettings from './PersonaSettings.svelte';
 
 const SYSTEM_LABEL = 'System ID';
+
+/** The levels a deployment gives to parts of the page, and the "Advanced settings" switch. */
+function deploy(parts: Record<string, string>, advanced = false): void {
+  applySettingsLevels(parseRuntimeConfig({ settingsLevels: { parts } }).settingsLevels);
+  setPreference('advancedSettings', advanced);
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   mocks.isTauri.mockReturnValue(false);
   mocks.list = [];
+  deploy({});
 });
 
 test.each([
@@ -221,3 +231,74 @@ test('search filters profiles and hides reordering', async () => {
   await user.type(screen.getByRole('searchbox', { name: 'Search profiles' }), 'zz');
   expect(screen.getByText('No profiles match that search.')).toBeInTheDocument();
 });
+
+/** Every level, with the "Advanced settings" switch off then on. */
+const LEVELS = [
+  { level: 'shown', advanced: false, visible: true },
+  { level: 'shown', advanced: true, visible: true },
+  { level: 'advanced', advanced: false, visible: false },
+  { level: 'advanced', advanced: true, visible: true },
+  { level: 'hidden', advanced: false, visible: false },
+  { level: 'hidden', advanced: true, visible: false },
+];
+const EXTRACT_PRONOUNS = 'Extract pronouns from display names';
+const kris = personaFromPluralkit('kris', { id: 'kris', name: 'Kris', pronouns: 'she/her' }, null);
+
+test('the import offers to extract pronouns, and the list tells those of a profile, while the deployment files neither', () => {
+  mocks.load.mockResolvedValue();
+  mocks.list = [kris];
+  render(PersonaSettings);
+
+  expect(screen.getByRole('switch', { name: EXTRACT_PRONOUNS })).toBeChecked();
+  expect(screen.getByText('she/her')).toBeInTheDocument();
+});
+
+test.each(LEVELS)(
+  'the choice to extract pronouns filed as $level, advanced settings on: $advanced, shows: $visible',
+  ({ level, advanced, visible }) => {
+    mocks.load.mockResolvedValue();
+    deploy({ 'personas.import-pronouns': level }, advanced);
+    render(PersonaSettings);
+    const choice = screen.queryByRole('switch', { name: EXTRACT_PRONOUNS });
+
+    if (visible) expect(choice).toBeInTheDocument();
+    else expect(choice).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: SYSTEM_LABEL })).toBeInTheDocument();
+  }
+);
+
+test('an import still takes the pronouns out of display names while the deployment hides the choice', async () => {
+  mocks.save.mockResolvedValue();
+  mocks.load.mockResolvedValue();
+  deploy({ 'personas.import-pronouns': 'hidden' });
+  render(PersonaSettings);
+  await choose(
+    0,
+    JSON.stringify({ members: [{ id: 'abcde', name: 'Member', display_name: 'Member (she/her)' }] })
+  );
+
+  await vi.waitFor(() => {
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        display_name: 'Member',
+        pronouns: [{ summary: 'she/her', language: null }],
+      }),
+      null
+    );
+  });
+});
+
+test.each(LEVELS)(
+  'the pronouns of a profile filed as $level, advanced settings on: $advanced, show in the list: $visible',
+  ({ level, advanced, visible }) => {
+    mocks.load.mockResolvedValue();
+    mocks.list = [kris];
+    deploy({ 'personas.pronouns': level }, advanced);
+    render(PersonaSettings);
+    const pronouns = screen.queryByText('she/her');
+
+    if (visible) expect(pronouns).toBeInTheDocument();
+    else expect(pronouns).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Kris' })).toBeInTheDocument();
+  }
+);

@@ -148,11 +148,13 @@ const LevelsByName = v.fallback(
   {}
 );
 /** `default` is the level of the settings and custom panels left unnamed. A page caps what
-    it holds, and a custom panel the settings it draws. */
+    it holds, and a custom panel the settings it draws. `parts` files what a panel, or a
+    screen outside the settings pages, holds besides settings; `default` does not reach them. */
 const SettingsLevelsSchema = v.object({
   default: v.fallback(SettingsLevelSchema, 'shown'),
   settings: LevelsByName,
   panels: LevelsByName,
+  parts: LevelsByName,
   pages: LevelsByName,
 });
 export const RuntimeSchema = v.pipe(

@@ -7,6 +7,7 @@
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import { MAX_DISPLAY_NAME_LENGTH, MAX_STATUS_TEXT_BYTES } from '#lib/profile/fields.js';
   import { MAX_PRONOUN_INPUT } from '#lib/profile/pronouns.js';
+  import { showsPart } from '#lib/settings/levels.svelte.js';
   import { requestCrop } from '#lib/ui/image-crop/crop-request.svelte.js';
   import MediaImage from '#lib/ui/MediaImage.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
@@ -133,17 +134,19 @@
     />
   </FormField>
 
-  <FormField dense fieldId="profile-pronouns" label={i18n.t('settings.pronouns')}>
-    <TextInput
-      id="profile-pronouns"
-      value={pronouns}
-      placeholder={i18n.t('common.pronounsPlaceholder')}
-      maxlength={MAX_PRONOUN_INPUT}
-      oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-        onPronouns(event.currentTarget.value);
-      }}
-    />
-  </FormField>
+  {#if showsPart('setup.pronouns')}
+    <FormField dense fieldId="profile-pronouns" label={i18n.t('settings.pronouns')}>
+      <TextInput
+        id="profile-pronouns"
+        value={pronouns}
+        placeholder={i18n.t('common.pronounsPlaceholder')}
+        maxlength={MAX_PRONOUN_INPUT}
+        oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+          onPronouns(event.currentTarget.value);
+        }}
+      />
+    </FormField>
+  {/if}
 
   <details class="more-options" bind:open={moreOpen}>
     <summary>{i18n.t('auth.moreProfileOptions')}</summary>

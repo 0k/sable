@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const POLICY_KEYS = ['settingsDefaults', 'settingsLocked', 'settingsLevels'];
-const LEVEL_KEYS = ['default', 'settings', 'panels', 'pages'];
+const LEVEL_KEYS = ['default', 'settings', 'panels', 'parts', 'pages'];
 const LEVELS = ['shown', 'advanced', 'hidden'];
 
 const usage = `Usage: node packaging/0k/apply-settings-policy.mjs [--policy FILE] CONFIG [OVERLAY...]

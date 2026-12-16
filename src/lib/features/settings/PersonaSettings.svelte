@@ -25,6 +25,7 @@
   } from '#lib/personas/pluralkit.js';
   import { filterPersonas, triggerLabel } from '#lib/personas/persona.js';
   import { formatPronouns } from '#lib/personas/pronouns.js';
+  import { showsPart } from '#lib/settings/levels.svelte.js';
   import Alert from '#lib/ui/primitives/Alert.svelte';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
   import Button from '#lib/ui/primitives/Button.svelte';
@@ -286,7 +287,7 @@
                 />
                 <div class="persona-copy">
                   <span class="persona-name">{persona.display_name}</span>
-                  {#if persona.pronouns.length > 0}
+                  {#if persona.pronouns.length > 0 && showsPart('personas.pronouns')}
                     <span class="persona-meta">{formatPronouns(persona.pronouns)}</span>
                   {/if}
                   {#if persona.triggers.length > 0}
@@ -388,12 +389,14 @@
         <TextInput bind:value={token} type="password" autocomplete="off" />
         <small>{i18n.t('personas.importTokenHint')}</small>
       </label>
-      <label class="field">
-        <div>
-          <span>{i18n.t('personas.importPronouns')}</span>
-          <Switch label={i18n.t('personas.importPronouns')} bind:checked={pkExtractPronouns} />
-        </div>
-      </label>
+      {#if showsPart('personas.import-pronouns')}
+        <label class="field">
+          <div>
+            <span>{i18n.t('personas.importPronouns')}</span>
+            <Switch label={i18n.t('personas.importPronouns')} bind:checked={pkExtractPronouns} />
+          </div>
+        </label>
+      {/if}
       <div class="persona-actions">
         <Button
           variant="secondary"
