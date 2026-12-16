@@ -136,6 +136,23 @@ test('hiding the rooms outside spaces leaves the settings open over a room of th
   await expectBackToInbox();
 });
 
+test('settings left for another page and come back to still close onto Home, at its address', async () => {
+  setPreference('showHome', true);
+  const settings = await openSettingsOver('/direct');
+  const toggle = await flip('Show Direct messages');
+  await expectSettingsKeptOver(settings, toggle, 'Home', '/home');
+
+  await visit('/rooms');
+  history.back();
+  await expect.element(screen.getByRole('region', { name: 'Sidebar' })).toBeVisible();
+  await expect.element(listBehind('Home')).toBeVisible();
+  const home = listBehind('Home').element();
+  history.back();
+
+  await expectClosedOnto(home, '/home');
+  await expectBackToInbox();
+});
+
 test('hiding the direct messages leaves the settings open over their list, which becomes Home', async () => {
   setPreference('showHome', true);
   const settings = await openSettingsOver('/direct');

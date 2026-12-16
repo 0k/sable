@@ -16,20 +16,21 @@ function address({ pathname, search, hash }: Pick<URL, 'pathname' | 'search' | '
  * The entry under the settings still has the address of the page they were opened over. Going
  * back to it only closes the settings for SvelteKit, which keeps the page it shows and reports
  * the address of the entry for it. The entry gets the address of that page instead.
- *
- * `route` is the `page.route` of the page shown: any navigation of the page replaces it.
  */
-function restoreAddressOnClose(route: unknown, shown: string): void {
-  let closed = false;
+function restoreAddressOnClose(shown: string): void {
+  // The `page.route` of the page at `shown` while the settings are open over it, whether they
+  // were kept open or history returned to them. Any navigation of the page replaces it.
+  let behind: typeof page.route | null = null;
   stopWatching?.();
   stopWatching = $effect.root(() => {
     $effect(() => {
-      // Once they closed it reads nothing of the page, and so never runs again.
-      if (closed) return;
-      const kept = page.route === route;
-      if (kept && page.state.settings !== undefined) return;
+      if (page.state.settings !== undefined) {
+        behind = address(page.url) === shown ? page.route : null;
+        return;
+      }
 
-      closed = true;
+      const kept = behind !== null && page.route === behind;
+      behind = null;
       if (kept && address(page.url) !== shown) {
         // eslint-disable-next-line svelte/no-navigation-without-resolve -- an address SvelteKit resolved
         void goto(shown, { replace: true, reset: false, state: page.state });
@@ -55,7 +56,6 @@ export async function redirectPage(path: string): Promise<void> {
   const { settings } = page.state;
   if (state.settings === undefined || settings === undefined || redirect !== redirects) return;
 
-  const { route } = page;
   const shown = address(page.url);
   const query = settings.focus === undefined ? '' : `?focus=${encodeURIComponent(settings.focus)}`;
   await goto(resolve(`settings/${settings.section}${query}`), {
@@ -63,5 +63,5 @@ export async function redirectPage(path: string): Promise<void> {
     replace: true,
     state: page.state,
   });
-  restoreAddressOnClose(route, shown);
+  restoreAddressOnClose(shown);
 }

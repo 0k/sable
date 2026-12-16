@@ -124,6 +124,34 @@ test('a page navigated to from the settings keeps the address it was given', asy
   expect(router.goto).not.toHaveBeenCalled();
 });
 
+test('settings left for another page and come back to still give the entry that address', async () => {
+  router.show('/home', SIDEBAR);
+  await redirectPage('/rooms');
+  router.show('/space/!space');
+  flushSync();
+  router.show('/rooms', SIDEBAR);
+  flushSync();
+  router.goto.mockClear();
+
+  router.returnTo('/home');
+  flushSync();
+
+  expect(router.goto.mock.calls).toEqual([['/rooms', { replace: true, reset: false, state: {} }]]);
+});
+
+test('settings opened over another page leave the entries of that page alone', async () => {
+  router.show('/home', SIDEBAR);
+  await redirectPage('/rooms');
+  router.show('/space/!space', SIDEBAR);
+  flushSync();
+  router.goto.mockClear();
+
+  router.returnTo('/space/!space?thread=$first');
+  flushSync();
+
+  expect(router.goto).not.toHaveBeenCalled();
+});
+
 test('once the settings closed, the page keeps the address it moves to', async () => {
   router.show('/home', SIDEBAR);
   await redirectPage('/rooms');
