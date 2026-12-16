@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import en from '../../locales/en.json';
 import { ACCOUNT_PREFERENCES } from '#lib/settings/definitions.js';
+import { settingsParts, type SettingsPart } from '#lib/settings/registry/parts.js';
 import { parseAccountConfig } from './account-config';
 import { RuntimeSchema } from './runtime-config';
 
@@ -88,6 +89,28 @@ function describeValues(spec: Spec): string {
   }
 }
 
+// Where each part `settingsLevels.parts` can file is, for the reference and the schema.
+const partPlaces: Record<SettingsPart, string> = {
+  'profile.pronouns': 'The field of the profile editor, on the Account page.',
+  'profile.timezone': 'The field of the profile editor.',
+  'profile.biography': 'The field of the profile editor.',
+  'profile.banner': 'The banner buttons of the profile editor.',
+  'profile.other-fields': 'The group of that name in the profile editor.',
+  'profile.space-pronouns': 'The field of the profile editor, for the profile of a space.',
+  'personas.pronouns':
+    'The field of the editor of a per-message profile, and their mention in the list of profiles.',
+  'personas.import-pronouns':
+    'The choice offered when importing per-message profiles from PluralKit.',
+  'setup.pronouns': 'The field of the profile step of the account setup.',
+  'room-cosmetics.pronouns':
+    'The field of the "Your look" settings of a room or a space, and the permission that lets members set theirs.',
+};
+const parts = Object.entries(settingsParts).map(([id, part]) => ({
+  id,
+  label: translate(part.name),
+  place: partPlaces[id as SettingsPart],
+}));
+
 function settingsMarkdown({ specs, placement }: Settings): string {
   const groups = new Map<string, Spec[]>();
   for (const spec of specs) {
@@ -119,6 +142,13 @@ function settingsMarkdown({ specs, placement }: Settings): string {
     'address, which caps the level of what the page holds; a page left unnamed shows whenever',
     'it has something to show. A level changes nothing else: a hidden setting keeps its',
     'value, its default and its lock.',
+    '',
+    '`parts` gives a level to what a custom panel, or a screen outside the settings pages,',
+    'holds besides settings, by the names below. `default` does not reach them: a part left',
+    'unnamed shows whenever what holds it does. A field left out keeps its value, which',
+    'saving the others does not change.',
+    '',
+    ...parts.map(({ id, label, place }) => `- \`${id}\` (${label}): ${place}`),
     '',
     'Where something is `advanced`, the `developer` page is titled "Advanced" and starts with',
     'the "Advanced settings" switch (`advancedSettings`). No level reaches that switch, and a',
@@ -218,6 +248,15 @@ const settingsLevels: Schema = {
     panels: levelsByName(
       'Level of a custom panel of the settings pages, by its identifier. The settings a panel draws take its level.'
     ),
+    parts: {
+      description:
+        'Level of what a custom panel, or a screen outside the settings pages, holds besides settings. A part left unnamed shows whenever what holds it does, whatever `default` says.',
+      ...strict(
+        Object.fromEntries(
+          parts.map(({ id, label, place }) => [id, { ...level, title: label, description: place }])
+        )
+      ),
+    },
     pages: levelsByName(
       'Level of a settings page, by the last part of its address. It caps the level of what the page holds. A page left unnamed shows whenever it has something to show.'
     ),

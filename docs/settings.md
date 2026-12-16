@@ -19,6 +19,22 @@ address, which caps the level of what the page holds; a page left unnamed shows 
 it has something to show. A level changes nothing else: a hidden setting keeps its
 value, its default and its lock.
 
+`parts` gives a level to what a custom panel, or a screen outside the settings pages,
+holds besides settings, by the names below. `default` does not reach them: a part left
+unnamed shows whenever what holds it does. A field left out keeps its value, which
+saving the others does not change.
+
+- `profile.pronouns` (Pronouns): The field of the profile editor, on the Account page.
+- `profile.timezone` (Timezone): The field of the profile editor.
+- `profile.biography` (Biography): The field of the profile editor.
+- `profile.banner` (Banner): The banner buttons of the profile editor.
+- `profile.other-fields` (Other profile fields): The group of that name in the profile editor.
+- `profile.space-pronouns` (Pronouns): The field of the profile editor, for the profile of a space.
+- `personas.pronouns` (Pronouns): The field of the editor of a per-message profile, and their mention in the list of profiles.
+- `personas.import-pronouns` (Extract pronouns from display names): The choice offered when importing per-message profiles from PluralKit.
+- `setup.pronouns` (Pronouns): The field of the profile step of the account setup.
+- `room-cosmetics.pronouns` (Pronouns): The field of the "Your look" settings of a room or a space, and the permission that lets members set theirs.
+
 Where something is `advanced`, the `developer` page is titled "Advanced" and starts with
 the "Advanced settings" switch (`advancedSettings`). No level reaches that switch, and a
 level that hides its page would put the advanced settings out of reach.
