@@ -932,6 +932,7 @@
     "cosmeticsAppliedPartial_other": "Applied to {{count, number}} rooms. {{failed, number}} could not be changed.",
     "cosmeticsReset": "Reset to base profile",
     "cosmeticsResetHint": "Use your profile name, picture and colours here, and clear your pronouns.",
+    "cosmeticsResetHintLook": "Use your profile name, picture and colours here.",
     "cosmeticsAvatarReset": "Use profile picture",
     "cosmeticsPronouns": "Pronouns",
     "cosmeticsPronounsHint": "Separate sets with commas.",

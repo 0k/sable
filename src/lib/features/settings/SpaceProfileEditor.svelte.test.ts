@@ -2,10 +2,13 @@
 
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { ProfileView } from '#src/generated/protocol';
+import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
 import { core } from '#lib/core/__mocks__/context.js';
+import { applySettingsLevels } from '#lib/settings/levels.svelte.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import SpaceProfileEditor from './SpaceProfileEditor.svelte';
 
@@ -54,6 +57,7 @@ const look = vi.fn(() =>
   })
 );
 const setLook = vi.fn(() => Promise.resolve(null));
+const setPronouns = vi.fn(() => Promise.resolve(null));
 const uploadMedia = vi.fn(() => Promise.resolve('mxc://example.org/space'));
 
 beforeEach(() => {
@@ -64,10 +68,35 @@ beforeEach(() => {
   Object.assign(core.rpc.members, {
     look,
     setLook,
+    setPronouns,
     permissions: vi.fn(() => Promise.resolve({ own_power_level: 0 })),
     powerLevels: vi.fn(() => Promise.resolve(null)),
   });
 });
+
+/** The level a deployment gives to the pronouns of a space, and the "Advanced settings" switch. */
+function deploy(parts: Record<string, string>, advanced = false): void {
+  applySettingsLevels(parseRuntimeConfig({ settingsLevels: { parts } }).settingsLevels);
+  setPreference('advancedSettings', advanced);
+}
+
+afterEach(() => {
+  deploy({});
+});
+
+async function mount() {
+  render(SpaceProfileEditor, {
+    profile,
+    userId: profile.user_id,
+    spaceId: '!space:example.org',
+    tab: 'edit',
+  });
+  const name = screen.getByLabelText('Name in this space');
+  await vi.waitFor(() => {
+    expect(name).toBeEnabled();
+  });
+  return name;
+}
 
 test('a picked picture stays staged and is saved to the space', async () => {
   const user = userEvent.setup();
@@ -100,4 +129,51 @@ test('a picked picture stays staged and is saved to the space', async () => {
       })
     );
   });
+});
+
+test('the pronouns of a space show while the deployment does not file them', async () => {
+  await mount();
+
+  expect(screen.getByLabelText('Pronouns')).toBeInTheDocument();
+});
+
+test.each([
+  { level: 'shown', advanced: false, visible: true },
+  { level: 'shown', advanced: true, visible: true },
+  { level: 'advanced', advanced: false, visible: false },
+  { level: 'advanced', advanced: true, visible: true },
+  { level: 'hidden', advanced: false, visible: false },
+  { level: 'hidden', advanced: true, visible: false },
+])(
+  'the pronouns of a space filed as $level, advanced settings on: $advanced, show: $visible',
+  async ({ level, advanced, visible }) => {
+    deploy({ 'profile.space-pronouns': level }, advanced);
+    await mount();
+
+    if (visible) expect(screen.getByLabelText('Pronouns')).toBeInTheDocument();
+    else expect(screen.queryByLabelText('Pronouns')).not.toBeInTheDocument();
+  }
+);
+
+test('the pronouns of a space the deployment hides are left as they are when the rest is saved', async () => {
+  look.mockResolvedValueOnce({
+    display_name: 'Me',
+    avatar_url: 'mxc://example.org/global',
+    color_on_light: null,
+    color_on_dark: null,
+    pronouns: [{ summary: 'they/them', language: null }] as never[],
+  });
+  deploy({ 'profile.space-pronouns': 'hidden' });
+  const user = userEvent.setup();
+  const name = await mount();
+
+  await user.type(name, 'Nick');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+
+  await vi.waitFor(() => {
+    expect(setLook).toHaveBeenCalledWith(
+      expect.objectContaining({ display_name: { kind: 'set', value: 'Nick' } })
+    );
+  });
+  expect(setPronouns).not.toHaveBeenCalled();
 });

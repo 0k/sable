@@ -7,7 +7,7 @@ import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
 import { t } from '#lib/i18n.js';
 
 import { DEFAULTS } from './definitions.js';
-import { applySettingsLevels, offersAdvancedSettings } from './levels.svelte.js';
+import { applySettingsLevels, offersAdvancedSettings, showsPart } from './levels.svelte.js';
 import {
   applyDeploymentDefaults,
   applyDeploymentLocks,
@@ -180,6 +180,54 @@ describe('the level of a page', () => {
   });
 });
 
+describe('the level of a part of a custom panel', () => {
+  it.each(LEVELS)(
+    '$level, advanced settings on: $advanced, shows it: $visible',
+    ({ level, advanced, visible }) => {
+      deploy({ parts: { 'profile.timezone': level } }, advanced);
+
+      expect(showsPart('profile.timezone')).toBe(visible);
+      expect(showsPart('profile.biography')).toBe(true);
+    }
+  );
+
+  it.each(LEVELS)(
+    'is not the level of the rest when the deployment does not name it: $level, advanced settings on: $advanced',
+    ({ level, advanced }) => {
+      deploy({ default: level }, advanced);
+
+      expect(showsPart('profile.timezone')).toBe(true);
+    }
+  );
+
+  it('is its own, whatever the deployment decides for a setting or a panel of the same name', () => {
+    deploy({
+      settings: { 'profile.timezone': 'hidden' },
+      panels: { 'profile.timezone': 'hidden' },
+      pages: { 'profile.timezone': 'hidden' },
+    });
+
+    expect(showsPart('profile.timezone')).toBe(true);
+  });
+
+  it('follows the levels and the switch as they change', () => {
+    const seen: boolean[] = [];
+    const stop = $effect.root(() => {
+      $effect(() => {
+        seen.push(showsPart('profile.timezone'));
+      });
+    });
+    flushSync();
+    deploy({ parts: { 'profile.timezone': 'advanced' } });
+    flushSync();
+    setPreference('advancedSettings', true);
+    flushSync();
+    stop();
+
+    expect(seen).toEqual([true, false, true]);
+  });
+});
+
 describe('the name of the members and pronouns section', () => {
   const PRONOUN_SETTINGS = [
     'showPronouns',
@@ -297,6 +345,7 @@ describe('the advanced settings switch', () => {
     { default: 'advanced' },
     { settings: { theme: 'advanced' } },
     { panels: { font: 'advanced' } },
+    { parts: { 'profile.timezone': 'advanced' } },
     { pages: { media: 'advanced' } },
   ];
 
@@ -318,7 +367,15 @@ describe('the advanced settings switch', () => {
     expect(title()).toBe('Advanced');
   });
 
-  it.each([{}, { default: 'hidden', settings: { theme: 'hidden' }, pages: { media: 'shown' } }])(
+  it.each([
+    {},
+    {
+      default: 'hidden',
+      settings: { theme: 'hidden' },
+      parts: { 'profile.pronouns': 'hidden' },
+      pages: { media: 'shown' },
+    },
+  ])(
     'leaves the developer page as it is while the deployment files nothing as advanced: %j',
     (levels) => {
       deploy(levels);
@@ -379,9 +436,11 @@ describe('advanced settings', () => {
   it.each([
     [{}, false],
     [{ default: 'hidden', settings: { theme: 'hidden' }, pages: { developer: 'shown' } }, false],
+    [{ parts: { 'profile.pronouns': 'hidden', 'profile.banner': 'shown' } }, false],
     [{ default: 'advanced' }, true],
     [{ settings: { theme: 'advanced' } }, true],
     [{ panels: { font: 'advanced' } }, true],
+    [{ parts: { 'profile.timezone': 'advanced' } }, true],
     [{ pages: { developer: 'advanced' } }, true],
   ])('are offered only by a deployment that files something as advanced: %j', (levels, offered) => {
     deploy(levels);

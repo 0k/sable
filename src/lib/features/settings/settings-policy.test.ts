@@ -19,7 +19,7 @@ import { findStandaloneSection, settingsNavGroups, settingsPageShown } from './s
 /** The settings policy both of our builds carry; see `packaging/0k/README.md`. */
 const POLICY = join(process.cwd(), 'packaging/0k/settings-policy.json');
 const POLICY_KEYS = ['settingsDefaults', 'settingsLocked', 'settingsLevels'];
-const LEVEL_KEYS = ['default', 'settings', 'panels', 'pages'];
+const LEVEL_KEYS = ['default', 'settings', 'panels', 'parts', 'pages'];
 const LEVELS = ['shown', 'advanced', 'hidden'] as const;
 /** As in the settings reference, `docs/settings.md`. */
 const PLATFORM_DEFAULTS = new Set(['reducedMotion', 'useCustomTitleBar']);
@@ -48,11 +48,20 @@ interface Panel {
   drawnByPage: boolean;
 }
 
+/** What a panel, or a screen outside the settings pages, holds that a deployment can file. */
+interface Part {
+  id: string;
+  /** The panel that draws it, when it is on a settings page. */
+  panel?: string;
+  label: string;
+}
+
 interface Catalog {
   specs: Map<string, PreferenceSpec>;
   accepts: (key: string, value: unknown) => boolean;
   rows: Map<string, Row>;
   panels: Map<string, Panel>;
+  parts: Map<string, Part>;
   /** Panel drawing a setting that has no row, as far as their anchors tell. */
   drawnBy: (key: string) => string | undefined;
   pages: Map<string, Page>;
@@ -71,7 +80,7 @@ interface Page {
 }
 
 interface Entry {
-  kind: 'setting' | 'panel';
+  kind: 'setting' | 'panel' | 'part';
   name: string;
   /** Empty for a setting with no row: no level reaches it. */
   level: Level | '';
@@ -94,6 +103,8 @@ interface Review {
     sections: { label: string; entries: Entry[] }[];
   }[];
   rowless: Entry[];
+  /** The parts of screens outside the settings pages. */
+  outside: Entry[];
 }
 
 function translate(key: string): string {
@@ -111,6 +122,7 @@ async function loadCatalog(): Promise<Catalog> {
   const { preferenceSpecs, sanitize } = await import('#lib/settings/definitions.js');
   const { settingFocusId, settingsCategories, settingsPanels, STANDALONE_PAGE_NAMES } =
     await import('#lib/settings/registry.js');
+  const { settingsParts } = await import('#lib/settings/registry/parts.js');
   const { applySettingsLevels, offersAdvancedSettings, showsSetting } =
     await import('#lib/settings/levels.svelte.js');
   vi.unstubAllEnvs();
@@ -173,6 +185,14 @@ async function loadCatalog(): Promise<Catalog> {
   }
   const order = settingsNavGroups.flatMap((group) => group.sections);
   const position = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const parts = new Map<string, Part>();
+  for (const [id, part] of Object.entries(settingsParts)) {
+    parts.set(id, {
+      id,
+      panel: 'panel' in part ? part.panel : undefined,
+      label: translate(part.name),
+    });
+  }
 
   return {
     specs,
@@ -182,6 +202,7 @@ async function loadCatalog(): Promise<Catalog> {
     },
     rows,
     panels,
+    parts,
     drawnBy: (key) => {
       const anchor = settingFocusId(key);
       const found = [...anchors.keys()]
@@ -253,6 +274,7 @@ function review(catalog: Catalog, policy: unknown): Review {
   const named = {
     settings: part(levels, 'settings', 'settingsLevels.settings'),
     panels: part(levels, 'panels', 'settingsLevels.panels'),
+    parts: part(levels, 'parts', 'settingsLevels.parts'),
     pages: part(levels, 'pages', 'settingsLevels.pages'),
   };
   const unknown = {
@@ -272,9 +294,10 @@ function review(catalog: Catalog, policy: unknown): Review {
       if (!panel) return 'no such panel';
       return panel.drawnByPage ? `drawn by its page ${panel.page}: name that page` : null;
     },
+    parts: (id: string) => (catalog.parts.has(id) ? null : 'no such part'),
     pages: (id: string) => (catalog.pages.has(id) ? null : 'no such page'),
   };
-  for (const kind of ['settings', 'panels', 'pages'] as const) {
+  for (const kind of ['settings', 'panels', 'parts', 'pages'] as const) {
     for (const [name, level] of Object.entries(named[kind])) {
       const problem = unknown[kind](name);
       if (problem) errors.push(`settingsLevels.${kind}.${name}: ${problem}`);
@@ -338,19 +361,37 @@ function review(catalog: Catalog, policy: unknown): Review {
           label: row.label,
         };
       };
-      const panelEntry = (panel: Panel): Entry => {
+      /** A panel, then its parts: left unnamed, a part shows with what holds it. */
+      const panelEntries = (panel: Panel): Entry[] => {
         if (!panel.drawnByPage && !(panel.id in named.panels)) unnamed.push(`panel ${panel.id}`);
         const place = panel.drawnByPage
           ? { level: cap, why: `page ${id}` }
           : placed('panels', panel.id);
-        return {
-          kind: 'panel',
-          name: panel.id,
-          ...place,
-          policy: '',
-          builtIn: '',
-          label: panel.label,
-        };
+        const holder = place.why === `page ${id}` ? place.why : `panel ${panel.id}`;
+        const parts = [...catalog.parts.values()]
+          .filter((part) => part.panel === panel.id)
+          .map((part): Entry => {
+            if (!(part.id in named.parts)) unnamed.push(`part ${part.id}`);
+            const own = applied.parts[part.id];
+            const level = strictest(place.level, own ?? place.level);
+            if (own !== undefined && level !== own)
+              warnings.push(
+                `settingsLevels.parts.${part.id}: ${own}, but its ${holder} is ${place.level}`
+              );
+            return {
+              kind: 'part',
+              name: part.id,
+              level,
+              why: level === own ? 'named' : holder,
+              policy: '',
+              builtIn: '',
+              label: part.label,
+            };
+          });
+        return [
+          { kind: 'panel', name: panel.id, ...place, policy: '', builtIn: '', label: panel.label },
+          ...parts,
+        ];
       };
       const rows = [...catalog.rows.values()].filter((row) => row.page === id);
       const panels = [...catalog.panels.values()].filter((panel) => panel.page === id);
@@ -359,7 +400,7 @@ function review(catalog: Catalog, policy: unknown): Review {
           label: section.label(),
           entries: [
             ...rows.filter((row) => row.section === section.id).map(settingEntry),
-            ...panels.filter((panel) => panel.section === section.id).map(panelEntry),
+            ...panels.filter((panel) => panel.section === section.id).flatMap(panelEntries),
           ],
         }))
         .filter((section) => section.entries.length > 0);
@@ -391,11 +432,28 @@ function review(catalog: Catalog, policy: unknown): Review {
       };
     });
 
-  return { errors, warnings, unnamed, rest: applied.default, pages, rowless };
+  const outside = [...catalog.parts.values()]
+    .filter((part) => part.panel === undefined)
+    .map((part): Entry => {
+      const isNamed = part.id in named.parts;
+      if (!isNamed) unnamed.push(`part ${part.id}`);
+      return {
+        kind: 'part',
+        name: part.id,
+        level: applied.parts[part.id] ?? LEVELS[0],
+        why: isNamed ? 'named' : 'not named',
+        policy: '',
+        builtIn: '',
+        label: part.label,
+      };
+    });
+
+  return { errors, warnings, unnamed, rest: applied.default, pages, rowless, outside };
 }
 
-/** One line for each page, section, custom panel and setting, in the order of the settings. */
-function listing({ rest, pages, rowless }: Review): string {
+/** One line for each page, section, custom panel, part and setting, in the order of the
+    settings. */
+function listing({ rest, pages, rowless, outside }: Review): string {
   const cells = (entry: Entry) => [
     `${entry.kind} ${entry.name}`,
     entry.level,
@@ -424,6 +482,7 @@ function listing({ rest, pages, rowless }: Review): string {
     }
   }
   lines.push('', 'settings with no row of their own', ...rowless.map(aligned(rowless)));
+  lines.push('', 'parts of screens outside the settings pages', ...outside.map(aligned(outside)));
   return `${lines.join('\n')}\n`;
 }
 
@@ -456,6 +515,7 @@ describe('reviewing a settings policy', () => {
           sessionReplay: 'hidden',
         },
         panels: { font: 'advanced', 'developer-status': 'hidden' },
+        parts: { 'profile.timezone': 'advanced', 'setup.pronouns': 'hidden' },
         pages: { appearance: 'shown', keyboard: 'advanced', desktop: 'hidden', about: 'shown' },
       },
     });
@@ -475,6 +535,7 @@ describe('reviewing a settings policy', () => {
       settingsLevels: {
         settings: { noSuchSetting: 'hidden' },
         panels: { 'no-such-panel': 'advanced' },
+        parts: { 'profile.no-such-part': 'hidden', pronouns: 'hidden' },
         pages: { 'no-such-page': 'hidden' },
       },
     });
@@ -484,6 +545,8 @@ describe('reviewing a settings policy', () => {
       'settingsLocked.quick_css: no such setting',
       'settingsLevels.settings.noSuchSetting: no such setting',
       'settingsLevels.panels.no-such-panel: no such panel',
+      'settingsLevels.parts.profile.no-such-part: no such part',
+      'settingsLevels.parts.pronouns: no such part',
       'settingsLevels.pages.no-such-page: no such page',
     ]);
   });
@@ -496,6 +559,7 @@ describe('reviewing a settings policy', () => {
         default: 'secret',
         settings: { theme: 'gone' },
         panels: { font: true },
+        parts: { 'profile.pronouns': 'never' },
         pages: { about: null },
       },
     });
@@ -507,6 +571,7 @@ describe('reviewing a settings policy', () => {
       'settingsLevels.default: "secret" is not a level (shown, advanced, hidden)',
       'settingsLevels.settings.theme: "gone" is not a level (shown, advanced, hidden)',
       'settingsLevels.panels.font: true is not a level (shown, advanced, hidden)',
+      'settingsLevels.parts.profile.pronouns: "never" is not a level (shown, advanced, hidden)',
       'settingsLevels.pages.about: null is not a level (shown, advanced, hidden)',
     ]);
   });
@@ -550,6 +615,9 @@ describe('reviewing a settings policy', () => {
       'settingsLevels.pages.developer: advanced puts the switch that shows the advanced settings out of reach',
     ]);
     expect(levels({ default: 'advanced', pages: { developer: 'hidden' } })).toHaveLength(1);
+    expect(
+      levels({ pages: { developer: 'hidden' }, parts: { 'profile.timezone': 'advanced' } })
+    ).toHaveLength(1);
     // Without anything advanced there is no switch to reach.
     expect(levels({ pages: { developer: 'hidden' }, settings: { theme: 'hidden' } })).toEqual([]);
     expect(levels({ pages: { developer: 'shown' }, settings: { theme: 'advanced' } })).toEqual([]);
@@ -570,13 +638,14 @@ describe('reviewing a settings policy', () => {
       review(catalog, {
         homeserverList: ['matrix.org'],
         settingsDefaults: 'dark',
-        settingsLevels: { parts: {}, settings: ['theme'] },
+        settingsLevels: { fields: {}, settings: ['theme'], parts: 'hidden' },
       }).errors
     ).toEqual([
       'homeserverList: not a key of a settings policy (settingsDefaults, settingsLocked, settingsLevels)',
       'settingsDefaults: not an object',
-      'settingsLevels.parts: not one of default, settings, panels, pages',
+      'settingsLevels.fields: not one of default, settings, panels, parts, pages',
       'settingsLevels.settings: not an object',
+      'settingsLevels.parts: not an object',
     ]);
   });
 
@@ -585,14 +654,19 @@ describe('reviewing a settings policy', () => {
       settingsLevels: {
         settings: { theme: 'shown' },
         panels: { font: 'advanced' },
+        parts: { 'profile.timezone': 'advanced' },
         pages: { about: 'shown' },
       },
     });
 
     expect(unnamed).toEqual(expect.arrayContaining(['setting layout', 'panel quick-css']));
     expect(unnamed).toEqual(expect.arrayContaining(['page appearance', 'page keyboard']));
+    expect(unnamed).toEqual(
+      expect.arrayContaining(['part profile.pronouns', 'part setup.pronouns'])
+    );
     expect(unnamed).not.toContain('setting theme');
     expect(unnamed).not.toContain('panel font');
+    expect(unnamed).not.toContain('part profile.timezone');
     expect(unnamed).not.toContain('page about');
     // Nothing a level cannot reach is asked for.
     expect(unnamed).not.toContain('setting enterForNewline');
@@ -616,6 +690,29 @@ describe('reviewing a settings policy', () => {
     ]);
   });
 
+  it('warns about the level of a part that what holds it does not allow', () => {
+    const { errors, warnings } = review(catalog, {
+      settingsLevels: {
+        panels: { personas: 'advanced' },
+        parts: {
+          'profile.timezone': 'shown',
+          'profile.banner': 'advanced',
+          'profile.pronouns': 'hidden',
+          'personas.pronouns': 'shown',
+          'personas.import-pronouns': 'hidden',
+          'setup.pronouns': 'shown',
+        },
+        pages: { account: 'advanced' },
+      },
+    });
+
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([
+      'settingsLevels.parts.profile.timezone: shown, but its page account is advanced',
+      'settingsLevels.parts.personas.pronouns: shown, but its panel personas is advanced',
+    ]);
+  });
+
   it('warns about a setting shown more than the one it needs', () => {
     const { warnings } = review(catalog, {
       settingsLevels: { settings: { showPronouns: 'hidden', pronounPillLimit: 'advanced' } },
@@ -636,6 +733,8 @@ describe('reviewing a settings policy', () => {
 
     expect(named('setting').sort()).toEqual([...catalog.specs.keys()].sort());
     expect(named('panel').sort()).toEqual([...catalog.panels.keys()].sort());
+    expect(named('part').sort()).toEqual([...catalog.parts.keys()].sort());
+    expect(named('part')).toEqual(expect.arrayContaining(['profile.pronouns', 'setup.pronouns']));
     expect(named('page').sort()).toEqual([...catalog.pages.keys()].sort());
     expect(named('page')).toEqual(expect.arrayContaining(['account', 'devices', 'emotes']));
     expect(named('page')).toEqual(expect.arrayContaining(['keyboard', 'about', 'desktop']));
@@ -672,6 +771,7 @@ describe('reviewing a settings policy', () => {
           default: 'advanced',
           settings: { showPronouns: 'hidden', highContrast: 'shown' },
           panels: { font: 'hidden' },
+          parts: { 'profile.pronouns': 'hidden', 'room-cosmetics.pronouns': 'advanced' },
           pages: { accessibility: 'shown' },
         },
       })
@@ -743,6 +843,48 @@ describe('reviewing a settings policy', () => {
       'Regular font, Monospaced font, Display code ligatures',
     ]);
     expect(line('panel profile')?.slice(0, 3)).toEqual(['panel profile', 'shown', 'page account']);
+    // A part left unnamed shows with what holds it, which the level of the rest may reach.
+    expect(line('part profile.pronouns')).toEqual([
+      'part profile.pronouns',
+      'hidden',
+      'named',
+      'Pronouns',
+    ]);
+    expect(line('part profile.timezone')).toEqual([
+      'part profile.timezone',
+      'shown',
+      'page account',
+      'Timezone',
+    ]);
+    expect(line('part personas.import-pronouns')).toEqual([
+      'part personas.import-pronouns',
+      'advanced',
+      'panel personas',
+      'Extract pronouns from display names',
+    ]);
+    expect(line('part room-cosmetics.pronouns')).toEqual([
+      'part room-cosmetics.pronouns',
+      'advanced',
+      'named',
+      'Pronouns',
+    ]);
+    expect(line('part setup.pronouns')).toEqual([
+      'part setup.pronouns',
+      'shown',
+      'not named',
+      'Pronouns',
+    ]);
+    // The parts of a panel follow it, and those of other screens close the listing.
+    const lines = text.split('\n').map((entry) => entry.trim());
+    const at = (start: string) => lines.findIndex((entry) => entry.startsWith(start));
+    expect(at('part profile.pronouns ')).toBe(at('panel profile ') + 1);
+    expect(at('part personas.pronouns ')).toBe(at('panel personas ') + 1);
+    expect(at('parts of screens outside the settings pages')).toBeGreaterThan(
+      at('setting roomSort')
+    );
+    expect(at('part setup.pronouns ')).toBeGreaterThan(
+      at('parts of screens outside the settings pages')
+    );
     expect(line('setting enterForNewline')?.slice(0, 3)).toEqual([
       'setting enterForNewline',
       'advanced',
@@ -974,7 +1116,10 @@ describe.skipIf(report)('the command that lists the settings of this build', () 
         writeFileSync(
           policy,
           JSON.stringify({
-            settingsLevels: { settings: { theme: 'advanced', noSuchSetting: 'hidden' } },
+            settingsLevels: {
+              settings: { theme: 'advanced', noSuchSetting: 'hidden' },
+              parts: { 'profile.timezone': 'advanced', 'profile.no-such-part': 'hidden' },
+            },
           })
         );
 
@@ -982,10 +1127,13 @@ describe.skipIf(report)('the command that lists the settings of this build', () 
 
         expect(status).toBe(1);
         expect(stderr).toContain('settingsLevels.settings.noSuchSetting: no such setting');
+        expect(stderr).toContain('settingsLevels.parts.profile.no-such-part: no such part');
         expect(stdout).toMatch(/^page appearance {2}shown {2}not named {2}Appearance$/m);
         expect(stdout).toMatch(
           /^ +setting theme +advanced +named +built-in "system" +Light or dark$/m
         );
+        expect(stdout).toMatch(/^ +part profile\.timezone +advanced +named +Timezone$/m);
+        expect(stdout).toMatch(/^ +part setup\.pronouns +shown +not named +Pronouns$/m);
       } finally {
         rmSync(scratch, { recursive: true, force: true });
       }

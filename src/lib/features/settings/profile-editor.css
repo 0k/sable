@@ -75,6 +75,11 @@
   gap: var(--space-200);
 }
 
+/* The row of the timezone, which the deployment's `settingsLevels` may leave out. */
+.profile-section .profile-card-meta:empty {
+  display: none;
+}
+
 .profile-section .sr-only {
   block-size: 1px;
   clip-path: inset(50%);

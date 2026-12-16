@@ -3901,6 +3901,103 @@
             ]
           }
         },
+        "parts": {
+          "description": "Level of what a custom panel, or a screen outside the settings pages, holds besides settings. A part left unnamed shows whenever what holds it does, whatever `default` says.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "profile.pronouns": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Pronouns",
+              "description": "The field of the profile editor, on the Account page."
+            },
+            "profile.timezone": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Timezone",
+              "description": "The field of the profile editor."
+            },
+            "profile.biography": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Biography",
+              "description": "The field of the profile editor."
+            },
+            "profile.banner": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Banner",
+              "description": "The banner buttons of the profile editor."
+            },
+            "profile.other-fields": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Other profile fields",
+              "description": "The group of that name in the profile editor."
+            },
+            "profile.space-pronouns": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Pronouns",
+              "description": "The field of the profile editor, for the profile of a space."
+            },
+            "personas.pronouns": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Pronouns",
+              "description": "The field of the editor of a per-message profile, and their mention in the list of profiles."
+            },
+            "personas.import-pronouns": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Extract pronouns from display names",
+              "description": "The choice offered when importing per-message profiles from PluralKit."
+            },
+            "setup.pronouns": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Pronouns",
+              "description": "The field of the profile step of the account setup."
+            },
+            "room-cosmetics.pronouns": {
+              "enum": [
+                "shown",
+                "advanced",
+                "hidden"
+              ],
+              "title": "Pronouns",
+              "description": "The field of the \"Your look\" settings of a room or a space, and the permission that lets members set theirs."
+            }
+          }
+        },
         "pages": {
           "type": "object",
           "description": "Level of a settings page, by the last part of its address. It caps the level of what the page holds. A page left unnamed shows whenever it has something to show.",
