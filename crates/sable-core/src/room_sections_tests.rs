@@ -1199,3 +1199,65 @@ fn a_lowered_room_stays_in_home_while_no_other_list_on_screen_holds_it() {
     assert_eq!(home(false, true), ids(&["loose"]));
     assert_eq!(home(true, true), ids(&["loose", "dm"]));
 }
+
+/// The rooms of Home as resent once `rows` replace those `sections` were built from.
+fn resent_home(
+    sections: &mut RoomSections,
+    rows: &[Row],
+    options: &RoomListOptionsView,
+) -> Option<Vec<OwnedRoomId>> {
+    let next = RoomSections::rebuild(rows, options, sections);
+    sections
+        .update(next)?
+        .sections
+        .into_iter()
+        .find(|section| section.key == HOME)
+        .map(|section| section.rooms)
+}
+
+#[test]
+fn home_built_before_a_mention_arrives_takes_the_room_while_it_holds_it() {
+    let busy = |highlights| {
+        overridden(
+            unread(row("busy"), 3, highlights),
+            NotificationModeView::Mentions,
+        )
+    };
+    let options = lowered_out();
+    let mut sections = RoomSections::default();
+
+    assert_eq!(
+        resent_home(&mut sections, &[busy(0), row("loud")], &options),
+        Some(ids(&["loud"]))
+    );
+    assert_eq!(
+        resent_home(&mut sections, &[busy(1), row("loud")], &options),
+        Some(ids(&["busy", "loud"]))
+    );
+    assert_eq!(
+        resent_home(&mut sections, &[busy(0), row("loud")], &options),
+        Some(ids(&["loud"]))
+    );
+}
+
+#[test]
+fn home_built_before_a_room_is_muted_drops_it_once_it_is() {
+    let options = lowered_out();
+    let mut sections = RoomSections::default();
+
+    assert_eq!(
+        resent_home(&mut sections, &[row("news"), row("loud")], &options),
+        Some(ids(&["news", "loud"]))
+    );
+    assert_eq!(
+        resent_home(
+            &mut sections,
+            &[
+                overridden(row("news"), NotificationModeView::Mute),
+                row("loud")
+            ],
+            &options
+        ),
+        Some(ids(&["loud"]))
+    );
+}
