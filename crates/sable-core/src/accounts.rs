@@ -1535,6 +1535,7 @@ impl Core {
         signed_in.watch_profile_changes();
         signed_in.watch_thread_replies();
         signed_in.watch_timeline_gaps();
+        signed_in.watch_sync_gaps();
         signed_in.watch_nicknames();
         signed_in.watch_redactions();
         let repair_client = client.clone();

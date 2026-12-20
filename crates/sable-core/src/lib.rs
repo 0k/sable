@@ -102,6 +102,7 @@ mod store_encryption;
 mod store_reads;
 mod subscriptions;
 mod supervisor;
+mod sync_gaps;
 mod sync_support;
 mod task_list;
 mod tasks;
