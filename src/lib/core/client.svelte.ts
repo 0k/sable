@@ -45,6 +45,7 @@ import { forgetAccountStorage } from './account-storage';
 import { clearRoomTimelines } from '#lib/rooms/timeline.svelte.js';
 import { MemberPreviews } from '#lib/rooms/member-previews.svelte.js';
 import { clearRecentSearches } from '#lib/search/recent-searches.svelte.js';
+import { preferences } from '#lib/settings/preferences.svelte.js';
 import { reportCoreFailure } from '#lib/observability/core-failure.js';
 import { reportSessionFailure } from '#lib/observability/session-telemetry.js';
 import {
@@ -1131,6 +1132,10 @@ export class CoreClient {
 
     try {
       const transport = this.ensureTransport();
+      // The core builds the client of an account when it restores it or signs it in.
+      await this.#rpcOn(transport).session.setFillSyncGaps({
+        enabled: preferences.fillSyncGaps,
+      });
       const session = await this.#rpcOn(transport).session.restore();
       if (generation !== this.generation) return;
 

@@ -977,6 +977,14 @@ describe('the settings policy of our builds', () => {
     });
   });
 
+  it('counts the mentions of the messages a sync left out, which the code does not fetch, as an advanced setting', () => {
+    expect(DEFAULTS.fillSyncGaps).toBe(false);
+    expect(readPolicy(POLICY)).toMatchObject({
+      settingsDefaults: { fillSyncGaps: true },
+      settingsLevels: { settings: { fillSyncGaps: 'advanced' } },
+    });
+  });
+
   /** Where the policy of our builds leaves each of these settings, panels, parts and pages. */
   function decided(names: readonly string[]) {
     const { pages, outside, warnings } = review(catalog, readPolicy(POLICY));

@@ -4,6 +4,7 @@ import BellSimpleIcon from 'phosphor-svelte/lib/BellSimpleIcon';
 import CheckCircleIcon from 'phosphor-svelte/lib/CheckCircleIcon';
 import ChatTextIcon from 'phosphor-svelte/lib/ChatTextIcon';
 import ChatTeardropDotsIcon from 'phosphor-svelte/lib/ChatTeardropDotsIcon';
+import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
 import DevicesIcon from 'phosphor-svelte/lib/DevicesIcon';
 import LockIcon from 'phosphor-svelte/lib/LockIcon';
 import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon';
@@ -133,6 +134,14 @@ export const notificationsCategory: SettingsCategory = {
       section: 'highlights',
       icon: AtIcon,
       name: 'settings.faviconForMentionsOnly',
+      type: 'boolean',
+    },
+    {
+      key: 'fillSyncGaps',
+      section: 'highlights',
+      icon: ClockCounterClockwiseIcon,
+      name: 'settings.fillSyncGaps',
+      description: 'settings.fillSyncGapsHint',
       type: 'boolean',
     },
   ],

@@ -549,6 +549,9 @@ const SETTINGS = {
   clearNotificationsOnRead: toggle(true),
   highlightMentions: toggle(true, { account: true }),
   faviconForMentionsOnly: toggle(false, { account: true }),
+  /** Else a mention among the messages a sync left out is not counted. The core reads it
+      when it builds the client of an account. */
+  fillSyncGaps: toggle(false, { device: true }),
   ringForGroupCalls: toggle(false, { account: true }),
   alwaysShowCallButton: toggle(false, { account: true }),
   confirmCallSwitch: toggle(true, { account: true }),

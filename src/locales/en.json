@@ -2951,6 +2951,8 @@
     "richPushPayloadsHint": "The push gateway can read message text from unencrypted rooms.",
     "highlightMentions": "Highlight mentions",
     "faviconForMentionsOnly": "Tab badge only for mentions and keywords",
+    "fillSyncGaps": "Count the mentions missed while away",
+    "fillSyncGapsHint": "After Sable was closed or offline, a busy room can come back with its latest message only. Sable then fetches the messages before it, back to the last one you read, so that a mention among them is counted. Applies the next time Sable starts.",
     "clearNotificationsOnRead": "Clear alerts when read",
     "callsTitle": "Voice & video",
     "callServiceTitle": "Call service",

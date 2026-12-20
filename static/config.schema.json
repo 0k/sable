@@ -1619,6 +1619,11 @@
           "type": "boolean",
           "default": false
         },
+        "fillSyncGaps": {
+          "title": "Count the mentions missed while away",
+          "type": "boolean",
+          "default": false
+        },
         "ringForGroupCalls": {
           "title": "Show call screen for groups and voice channels",
           "type": "boolean",
@@ -3406,6 +3411,11 @@
         },
         "faviconForMentionsOnly": {
           "title": "Tab badge only for mentions and keywords",
+          "type": "boolean",
+          "default": false
+        },
+        "fillSyncGaps": {
+          "title": "Count the mentions missed while away",
           "type": "boolean",
           "default": false
         },

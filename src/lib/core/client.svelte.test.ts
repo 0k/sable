@@ -21,6 +21,7 @@ import {
 
 import { recentSearches, rememberSearch } from '#lib/search/recent-searches.svelte.js';
 import { activeRoomTimeline } from '#lib/rooms/timeline.svelte.js';
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import { joinRoom } from './api/rooms.js';
 import { createCoreClient } from './client.svelte.js';
@@ -173,6 +174,23 @@ test('keeps a lock event that arrives before the restored session response', asy
   expect(core.accountLocked).toBe(true);
   expect(core.session).toEqual(session);
 });
+
+test.each([false, true])(
+  'a start tells the core whether to fill sync gaps (%s) before it restores the session',
+  async (fillSyncGaps) => {
+    setPreference('fillSyncGaps', fillSyncGaps);
+    const fake = fakeTransport({ 'session.restore': session, 'session.list_accounts': [session] });
+    const core = createCoreClient(() => fake.transport);
+
+    await core.start();
+    setPreference('fillSyncGaps', false);
+
+    expect(fake.called.slice(0, 2)).toEqual([
+      { method: 'session.set_fill_sync_gaps', params: { enabled: fillSyncGaps } },
+      { method: 'session.restore', params: {} },
+    ]);
+  }
+);
 
 function fakeTransport(responses: Record<string, unknown> = {}) {
   const listeners = new Set<(event: CoreEvent) => void>();

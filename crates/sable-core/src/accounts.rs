@@ -917,7 +917,7 @@ impl Core {
             .or_report(self, "restore_crypto_store")?;
         let client = {
             let _upgrading = self.supervisor.unbounded_step();
-            session::restore_client(&account.store_id, &persisted, self.persistent_event_cache)
+            session::restore_client(&account.store_id, &persisted, self.event_cache_options())
                 .await
                 .or_failed(self, "restore_build_client")?
         };
@@ -1528,6 +1528,7 @@ impl Core {
         signed_in.watch_profile_changes(generation);
         signed_in.watch_thread_replies(generation);
         signed_in.watch_timeline_gaps(generation);
+        signed_in.watch_sync_gaps();
         signed_in.watch_nicknames();
         signed_in.watch_redactions();
         let repair_client = client.clone();

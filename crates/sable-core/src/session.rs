@@ -388,6 +388,25 @@ pub enum BuildError {
     Store(#[from] crate::store::StoreError),
 }
 
+/// How the event cache of an account's client is set up.
+#[derive(Debug, Clone, Copy)]
+pub struct EventCacheOptions {
+    pub persistent: bool,
+    /// Lets the SDK fetch older events of a room on its own, back to the read receipt
+    /// among others. See `SignedIn::watch_sync_gaps`.
+    pub fill_sync_gaps: bool,
+}
+
+/// A caller that only says where the cache lives leaves the rest off.
+impl From<bool> for EventCacheOptions {
+    fn from(persistent: bool) -> Self {
+        Self {
+            persistent,
+            fill_sync_gaps: false,
+        }
+    }
+}
+
 /// A filesystem path natively, an `IndexedDB` name on the web.
 /// # Errors
 ///
@@ -396,13 +415,13 @@ pub enum BuildError {
 pub async fn build_client(
     store_id: &str,
     homeserver: &str,
-    persistent_event_cache: bool,
+    event_cache: impl Into<EventCacheOptions>,
 ) -> Result<Client, BuildError> {
     build_account_client(
         apply_server(Client::builder(), homeserver),
         store_id,
         ClientRole::Account,
-        persistent_event_cache,
+        event_cache,
     )
     .await
 }
@@ -413,17 +432,11 @@ pub async fn build_client(
 pub async fn build_client_at(
     store_id: &str,
     homeserver_url: &Url,
-    persistent_event_cache: bool,
+    event_cache: impl Into<EventCacheOptions>,
 ) -> Result<Client, BuildError> {
     let builder = crate::tls::apply_sdk(Client::builder()).homeserver_url(homeserver_url.as_str());
 
-    build_account_client(
-        builder,
-        store_id,
-        ClientRole::Account,
-        persistent_event_cache,
-    )
-    .await
+    build_account_client(builder, store_id, ClientRole::Account, event_cache).await
 }
 
 /// # Errors
@@ -432,11 +445,11 @@ pub async fn build_client_at(
 pub async fn restore_client(
     store_id: &str,
     persisted: &PersistedSession,
-    persistent_event_cache: bool,
+    event_cache: impl Into<EventCacheOptions>,
 ) -> Result<Client, BuildError> {
     match &persisted.resolved_homeserver {
-        Some(url) => build_client_at(store_id, url, persistent_event_cache).await,
-        None => build_client(store_id, &persisted.homeserver, persistent_event_cache).await,
+        Some(url) => build_client_at(store_id, url, event_cache).await,
+        None => build_client(store_id, &persisted.homeserver, event_cache).await,
     }
 }
 
@@ -777,8 +790,9 @@ async fn build_account_client(
     builder: ClientBuilder,
     store_id: &str,
     role: ClientRole,
-    persistent_event_cache: bool,
+    event_cache: impl Into<EventCacheOptions>,
 ) -> Result<Client, BuildError> {
+    let event_cache = event_cache.into();
     let builder = if role.syncs() {
         builder.handle_refresh_tokens()
     } else {
@@ -792,11 +806,12 @@ async fn build_account_client(
         )
         .with_threading_support(THREADING_SUPPORT)
         .with_encryption_settings(role.encryption_settings())
-        .with_event_cache(role.syncs());
+        .with_event_cache(role.syncs())
+        .with_enable_automatic_back_pagination(role.is_account() && event_cache.fill_sync_gaps);
 
     #[cfg(not(target_family = "wasm"))]
     {
-        let _ = persistent_event_cache;
+        let _ = event_cache.persistent;
         let holder = lock_holder();
         let lock = store_lock(&holder);
 
@@ -844,7 +859,7 @@ async fn build_account_client(
             .state_store(stores.state)
             .media_store(stores.media)
             .crypto_store(stores.crypto);
-        let config = if persistent_event_cache {
+        let config = if event_cache.persistent {
             config.event_cache_store(stores.event_cache)
         } else {
             config

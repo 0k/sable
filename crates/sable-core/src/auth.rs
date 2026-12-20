@@ -97,7 +97,7 @@ impl Core {
     ) -> Result<matrix_sdk::Client, RpcError> {
         let client = match account {
             Some(account) if !account.state.device_gone() => {
-                session::restore_client(store_id, &account.session, self.persistent_event_cache)
+                session::restore_client(store_id, &account.session, self.event_cache_options())
                     .await
             }
             _ => self.build_account_client(store_id, homeserver).await,

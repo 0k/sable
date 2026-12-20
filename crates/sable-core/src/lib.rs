@@ -95,6 +95,7 @@ mod store_encryption;
 mod store_reads;
 mod subscriptions;
 mod supervisor;
+mod sync_gaps;
 mod sync_support;
 mod tasks;
 #[cfg(test)]
@@ -185,6 +186,8 @@ pub struct Core {
     settings: settings::Settings,
     sign_in: auth::SignInFlows,
     persistent_event_cache: bool,
+    /// The "Count the mentions missed while away" setting, read when a client is built.
+    fill_sync_gaps: AtomicBool,
     sessions: Box<dyn SessionStore>,
     events: mpsc::UnboundedSender<CoreEvent>,
     next_subscription: AtomicU32,
@@ -428,6 +431,7 @@ impl Core {
             settings: settings::Settings::default(),
             sign_in: auth::SignInFlows::default(),
             persistent_event_cache,
+            fill_sync_gaps: AtomicBool::new(false),
             sessions,
             events,
             search_network: search::CrawlNetwork::default(),
@@ -637,10 +641,15 @@ impl Core {
             .cloned();
 
         match resolved {
-            Some(url) => {
-                session::build_client_at(store_id, &url, self.persistent_event_cache).await
-            }
-            None => session::build_client(store_id, homeserver, self.persistent_event_cache).await,
+            Some(url) => session::build_client_at(store_id, &url, self.event_cache_options()).await,
+            None => session::build_client(store_id, homeserver, self.event_cache_options()).await,
+        }
+    }
+
+    pub(crate) fn event_cache_options(&self) -> session::EventCacheOptions {
+        session::EventCacheOptions {
+            persistent: self.persistent_event_cache,
+            fill_sync_gaps: self.fill_sync_gaps.load(Ordering::Relaxed),
         }
     }
 

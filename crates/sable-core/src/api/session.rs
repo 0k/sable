@@ -34,6 +34,7 @@ domain! {
     set_network_conditions,
     set_app_in_foreground,
     set_read_room,
+    set_fill_sync_gaps,
     integration_manager_url,
     integration_manager_terms,
     accept_integration_manager_terms,
@@ -493,6 +494,22 @@ impl Handler for SetReadRoomParams {
         if let Ok(session) = core.signed_in() {
             session.set_read_room(self.room_id);
         }
+        std::future::ready(Ok(()))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
+pub struct SetFillSyncGapsParams {
+    pub enabled: bool,
+}
+
+/// A client keeps what it was built with: this reaches the next restore or sign-in.
+impl Handler for SetFillSyncGapsParams {
+    type Ok = ();
+
+    fn run(self, core: &Arc<Core>) -> impl Future<Output = Result<(), RpcError>> {
+        core.fill_sync_gaps.store(self.enabled, Ordering::Relaxed);
         std::future::ready(Ok(()))
     }
 }

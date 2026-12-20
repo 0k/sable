@@ -3,6 +3,7 @@
     "added": [
       "colorNames",
       "advancedSettings",
+      "fillSyncGaps",
       "showUnspaced",
       "showDirect",
       "groupFavouritesInHome",

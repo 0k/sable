@@ -3850,6 +3850,9 @@ export type Rpc = {
     setReadRoom: (params: {
 	room_id?: string | null,
 }) => Promise<null>;
+    setFillSyncGaps: (params: {
+	enabled: boolean,
+}) => Promise<null>;
     integrationManagerUrl: (params: {
 	room_id: string,
 }) => Promise<string>;
@@ -4399,6 +4402,7 @@ export type RpcMethods = {
   'session.set_network_conditions': Rpc['session']['setNetworkConditions'];
   'session.set_app_in_foreground': Rpc['session']['setAppInForeground'];
   'session.set_read_room': Rpc['session']['setReadRoom'];
+  'session.set_fill_sync_gaps': Rpc['session']['setFillSyncGaps'];
   'session.integration_manager_url': Rpc['session']['integrationManagerUrl'];
   'session.integration_manager_terms': Rpc['session']['integrationManagerTerms'];
   'session.accept_integration_manager_terms': Rpc['session']['acceptIntegrationManagerTerms'];
@@ -4792,6 +4796,7 @@ export function createRpc(call: RpcCall): Rpc {
       setNetworkConditions: (params) => call('session.set_network_conditions', params) as ReturnType<Rpc['session']['setNetworkConditions']>,
       setAppInForeground: (params) => call('session.set_app_in_foreground', params) as ReturnType<Rpc['session']['setAppInForeground']>,
       setReadRoom: (params) => call('session.set_read_room', params) as ReturnType<Rpc['session']['setReadRoom']>,
+      setFillSyncGaps: (params) => call('session.set_fill_sync_gaps', params) as ReturnType<Rpc['session']['setFillSyncGaps']>,
       integrationManagerUrl: (params) => call('session.integration_manager_url', params) as ReturnType<Rpc['session']['integrationManagerUrl']>,
       integrationManagerTerms: (params = {}) => call('session.integration_manager_terms', params) as ReturnType<Rpc['session']['integrationManagerTerms']>,
       acceptIntegrationManagerTerms: (params) => call('session.accept_integration_manager_terms', params) as ReturnType<Rpc['session']['acceptIntegrationManagerTerms']>,

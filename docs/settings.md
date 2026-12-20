@@ -258,6 +258,7 @@ level that hides its page would put the advanced settings out of reach.
 - `clearNotificationsOnRead` (Clear alerts when read): `true` or `false`. Default `true`. Deployment only.
 - `highlightMentions` (Highlight mentions): `true` or `false`. Default `true`.
 - `faviconForMentionsOnly` (Tab badge only for mentions and keywords): `true` or `false`. Default `false`.
+- `fillSyncGaps` (Count the mentions missed while away): `true` or `false`. Default `false`. Deployment only.
 
 ## Voice & video
 
