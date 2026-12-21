@@ -806,25 +806,24 @@
     pointer-events: auto;
   }
 
+  /* The fill is a layer of its own: the shade a row takes under the pointer is
+     drawn under it instead of replacing it. */
   .message.mention-silent,
   .message.mention-loud {
+    --mention-fill: color-mix(
+      in srgb,
+      var(--sec-container) var(--mention-fill-strength),
+      transparent
+    );
     --mention-gutter: calc(var(--space-200) + var(--border-width) * 4);
     --row-inset-start: var(--space-200);
 
+    background-image: linear-gradient(var(--mention-fill), var(--mention-fill));
     border-inline-start: calc(var(--border-width) * 4) solid;
+    border-inline-start-color: color-mix(in srgb, var(--sec-container-line) 85%, transparent);
     border-radius: 0 var(--radius) var(--radius) 0;
     margin-inline: calc(-1 * var(--mention-gutter)) calc(-1 * var(--space-200));
     padding-inline: calc(var(--row-inset-start) + var(--selection-gutter)) var(--space-200);
-  }
-
-  .message.mention-silent {
-    background: color-mix(in srgb, var(--sec-container) 25%, transparent);
-    border-inline-start-color: var(--sec-container-line);
-  }
-
-  .message.mention-loud {
-    background: color-mix(in srgb, var(--warn-container) 25%, transparent);
-    border-inline-start-color: var(--warn-container-line);
   }
 
   /* The sheet pairs multi-select with keyboard focus; focus is the half that
@@ -1244,9 +1243,9 @@
   }
 
   .message.mention-loud :global(a[data-matrix-link]) {
-    background: var(--warn-container-active);
-    border-color: var(--warn-container-line);
-    color: var(--warn-on-container);
+    background: var(--sec-container-active);
+    border-color: var(--sec-container-line);
+    color: var(--sec-on-container);
   }
 
   /* Layout modes stay in one block at the end: each overrides a base rule
@@ -1503,12 +1502,10 @@
       background: var(--bg-container-hover);
     }
 
-    .message.mention-silent {
-      background: var(--sec-container);
-    }
-
+    .message.mention-silent,
     .message.mention-loud {
-      background: var(--warn-container);
+      background: var(--sec-container);
+      border-inline-start-color: var(--sec-container-line);
     }
 
     .message.persona :global(.message-avatar .avatar-fallback) {
