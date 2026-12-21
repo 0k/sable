@@ -1,11 +1,12 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use matrix_sdk::Room;
+use matrix_sdk::event_cache::ThreadEventCache;
 use matrix_sdk::ruma::events::{
     MessageLikeEventType,
     receipt::{ReceiptThread, ReceiptType, SyncReceiptEvent},
 };
-use matrix_sdk::ruma::{EventId, OwnedEventId};
+use matrix_sdk::ruma::{EventId, OwnedEventId, UserId};
 use matrix_sdk_base::event_cache::Event;
 use matrix_sdk_base::read_receipts::{LatestReadReceipt, ReadReceipts};
 use matrix_sdk_common::serde_helpers::{extract_relation, extract_thread_root};
@@ -96,6 +97,77 @@ pub(crate) async fn thread_receipts_for(
         threads.push((root, receipts));
     }
     threads
+}
+
+/// Replies asked for at once, and how many times, to find the event a thread was read to:
+/// the figures of the SDK when it looks for the read receipt of a room.
+const READ_SEARCH_BATCH: u16 = 30;
+const READ_SEARCH_BATCHES: usize = 20;
+
+/// Has the SDK load a thread back to the event it was read to.
+///
+/// The SDK counts the replies that follow the latest event it holds among the ones of the
+/// account's receipts and the ones the account sent. Holding none of them, it cannot tell a
+/// reply sent before the read one from a reply sent after it, and counts every reply it
+/// holds: a thread read on another device keeps unread replies, and reading it here does
+/// not clear them, since the homeserver ignores a receipt it already has. The SDK then
+/// looks for that event in a room, with its automatic back-pagination, and never in a thread.
+///
+/// The homeserver lists the replies of a thread in their order. Once the SDK holds the read
+/// one it counts the replies after it alone. `searched` holds the events looked for last:
+/// they are not looked for twice.
+pub(crate) async fn load_read_reply(
+    thread: &ThreadEventCache,
+    own_user_id: &UserId,
+    searched: &mut HashSet<OwnedEventId>,
+) {
+    let Ok(receipts) = thread.read_receipts().await else {
+        return;
+    };
+    if receipts.num_unread == 0 && receipts.num_notifications == 0 && receipts.num_mentions == 0 {
+        return;
+    }
+    let read: HashSet<_> = receipts
+        .pending
+        .iter()
+        .cloned()
+        .chain(receipts.latest_active.map(|receipt| receipt.event_id))
+        .collect();
+    if read.is_empty() || read == *searched {
+        return;
+    }
+    // Kept for the search, as the SDK does for a room: the thread is unloaded after it.
+    let Ok((held, _subscriber)) = thread.subscribe().await else {
+        return;
+    };
+    let is_read = |event: &Event| event.event_id().is_some_and(|id| read.contains(id));
+    if held
+        .iter()
+        .any(|event| is_read(event) || event.sender().as_deref() == Some(own_user_id))
+    {
+        return;
+    }
+    // Without a gap to start from, the SDK asks for the end of the thread and puts the
+    // answer before what it holds: the answer has to reach back over these replies.
+    let batch = READ_SEARCH_BATCH.saturating_add(u16::try_from(held.len()).unwrap_or(u16::MAX));
+    let pagination = thread.pagination();
+    for _ in 0..READ_SEARCH_BATCHES {
+        match pagination.run_backwards_once(batch).await {
+            Ok(loaded) => {
+                if loaded.reached_start
+                    || loaded.events.is_empty()
+                    || loaded.events.iter().any(is_read)
+                {
+                    break;
+                }
+            }
+            Err(error) => {
+                tracing::debug!(%error, "replies not loaded back to the read one");
+                return;
+            }
+        }
+    }
+    *searched = read;
 }
 
 fn event_positions(events: &[Event]) -> HashMap<&EventId, usize> {
