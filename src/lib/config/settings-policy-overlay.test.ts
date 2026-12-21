@@ -105,6 +105,31 @@ describe('laying the settings policy over a built config.json', () => {
     });
   });
 
+  test('lets the policy say where the links of every build lead, a build adding its own', () => {
+    const { status, config } = build(
+      { homeserverList: ['matrix.org'], links: { help: 'https://help.example' } },
+      {
+        settingsDefaults: { threadPresentation: 'panel' },
+        hideCommunityLinks: true,
+        links: { source: 'https://git.example/ours', supportRoom: '#help:ours.example' },
+      },
+      { links: { bugReport: 'https://git.example/ours/issues' } }
+    );
+
+    expect(status).toBe(0);
+    expect(config).toEqual({
+      homeserverList: ['matrix.org'],
+      links: {
+        help: 'https://help.example',
+        source: 'https://git.example/ours',
+        supportRoom: '#help:ours.example',
+        bugReport: 'https://git.example/ours/issues',
+      },
+      settingsDefaults: { threadPresentation: 'panel' },
+      hideCommunityLinks: true,
+    });
+  });
+
   test.each([
     ['settingsDefaults', { settingsDefaults: { theme: 'dark' } }],
     ['settingsLocked', { settingsLocked: { theme: 'dark' } }],
@@ -148,6 +173,12 @@ describe('laying the settings policy over a built config.json', () => {
       'settingsLevels.fields',
     ],
     ['defaults that are not an object', { settingsDefaults: ['theme'] }, 'settingsDefaults'],
+    [
+      'community links hidden by anything but true or false',
+      { hideCommunityLinks: 'yes' },
+      'hideCommunityLinks',
+    ],
+    ['links that are not an object', { links: ['source'] }, 'links'],
     ['no object at all', ['settingsDefaults'], 'JSON object'],
   ])('refuses a policy with %s', (_what, policy, named) => {
     const before = { homeserverList: ['matrix.org'] };
@@ -214,7 +245,10 @@ describe('the config.json of our builds', () => {
 
     expect(config).toMatchObject(policy);
     expect(config).toMatchObject(own);
-    for (const key of Object.keys(policy)) expect(config[key]).toEqual(built()[key]);
+    for (const key of Object.keys(policy)) {
+      // The apps add links of their own to those of the policy.
+      if (key !== 'links') expect(config[key], key).toEqual(built()[key]);
+    }
   });
 
   test('is laid by the Android and Linux builds through the script the web archive uses', () => {
