@@ -52,6 +52,10 @@ html {
   /* How much of the text colour the grey unread badges take. */
   --unread-badge-strength: 20%;
 
+  /* How much of the secondary container colour fills a message that mentions
+     the user. */
+  --mention-fill-strength: 25%;
+
   /* Primary */
   --primary-main: #6e56cf;
   --primary-main-hover: #644ec1;
@@ -308,6 +312,7 @@ html {
     --side-bar-container-line: var(--bg-container-line);
     --side-bar-dimmed-opacity: 0;
     --unread-badge-strength: 35%;
+    --mention-fill-strength: 35%;
 
     /* Primary */
     --primary-main: #bdb6ec;
@@ -407,6 +412,7 @@ html {
   --side-bar-container-line: var(--bg-container-line);
   --side-bar-dimmed-opacity: 0;
   --unread-badge-strength: 35%;
+  --mention-fill-strength: 35%;
   --primary-main: #bdb6ec;
   --primary-main-hover: #a9a1e6;
   --primary-main-active: #958be0;
