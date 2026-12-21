@@ -34,7 +34,9 @@ It is not endorsed by Sable's maintainers: please report problems
   rail, member lists folding like room lists, bold sender names, grey inline
   code, faded list and conversation edges.
 - **No report goes to Sable's maintainers**: no crash reporting is built in,
-  and *Report a problem* points to this repository.
+  and *Get support* and *Report a problem* open our own room, `#sable:0k.io`.
+  *View source* opens this repository, and *Vote on features* and *Donate*,
+  which concern Sable, are gone.
 - **Set up for 0k.io**: it offers `0k.io` as account provider (any other
   Matrix server still works).
 

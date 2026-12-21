@@ -7,6 +7,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const POLICY_KEYS = ['settingsDefaults', 'settingsLocked', 'settingsLevels'];
+/** What the policy holds besides the settings: where the links of every build lead. */
+const LINK_KEYS = ['hideCommunityLinks', 'links'];
 const LEVEL_KEYS = ['default', 'settings', 'panels', 'parts', 'pages'];
 const LEVELS = ['shown', 'advanced', 'hidden'];
 
@@ -17,9 +19,10 @@ Objects are merged key by key at every depth; any other value, a list
 included, replaces the one under it.
 
 The policy is settings-policy.json next to this script, unless --policy names
-another file. It holds ${POLICY_KEYS.join(', ')}
-and nothing else, and no OVERLAY may hold any of them: every build gets the
-same settings policy.`;
+another file. It holds ${POLICY_KEYS.join(', ')},
+which no OVERLAY may hold: every build gets the same settings policy. It may
+also hold ${LINK_KEYS.join(' and ')}, where the links of every build lead;
+an OVERLAY may add its own to them.`;
 
 function fail(message) {
   console.error(`Error: ${message}`);
@@ -53,9 +56,12 @@ function layOver(base, overlay) {
 function policyProblems(policy) {
   const problems = [];
   const notALevel = (value) => `${JSON.stringify(value)} is not a level (${LEVELS.join(', ')})`;
+  const held = [...POLICY_KEYS, ...LINK_KEYS];
   for (const [key, value] of Object.entries(policy)) {
-    if (!POLICY_KEYS.includes(key)) {
-      problems.push(`${key}: not a key of a settings policy (${POLICY_KEYS.join(', ')})`);
+    if (!held.includes(key)) {
+      problems.push(`${key}: not a key of a settings policy (${held.join(', ')})`);
+    } else if (key === 'hideCommunityLinks') {
+      if (typeof value !== 'boolean') problems.push(`${key}: neither true nor false`);
     } else if (!isObject(value)) problems.push(`${key}: not an object`);
   }
   const levels = isObject(policy.settingsLevels) ? policy.settingsLevels : {};

@@ -36,10 +36,16 @@ default and its lock, and what changes it from outside the settings pages
 still works. A field left out by the level of its part keeps its value too:
 saving the others does not change it.
 
+The file also says where the links of every build lead, with two more keys of
+`config.json`. `hideCommunityLinks` takes out what leads to Sable's own
+community: "Vote on features", "Donate", the theme catalog and the supporter
+awards. `links` names ours: the source code (`source`) and the room that "Get
+support" and "Report a problem" open (`supportRoom`).
+
 [`apply-settings-policy.mjs`](apply-settings-policy.mjs) lays the policy over
 a built `config.json`, objects merged key by key at every depth. Every build
-runs it, and it refuses the three keys anywhere but in the policy, so no build
-has a policy of its own:
+runs it, and it refuses the three keys of the settings anywhere but in the
+policy, so no build has a policy of its own. A build may add links of its own:
 
 ```sh
 node packaging/0k/apply-settings-policy.mjs dist/config.json                          # web archive
@@ -72,8 +78,7 @@ a new Sable release to see what that release added.
 
 Both apps install beside Sable as **Sable 0k** (`org.kalysto.sable`). On top
 of the policy they lay [`config.json`](config.json) over the build's own:
-`0k.io` as account provider, community links hidden, problem reports, source
-code and the update check pointing to this repository.
+`0k.io` as account provider and the update check pointing to this repository.
 
 The Linux app comes as an AppImage, which installs its own updates from the
 latest release of this repository, and a deb (package `sable-0k`, command

@@ -1,12 +1,20 @@
 // @vitest-environment happy-dom
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { parseRuntimeConfig, type SettingsLevels } from '#lib/config/runtime-config.js';
+import {
+  donateUrl,
+  featuresRoom,
+  reportTarget,
+  sourceUrl,
+  supportRoom,
+  updateManifestUrl,
+} from '#lib/deployment/links.js';
 import { isRecord } from '#lib/guards.js';
 import { DEFAULTS, type Preferences, type PreferenceSpec } from '#lib/settings/definitions.js';
 import { applySettingsLevels } from '#lib/settings/levels.svelte.js';
@@ -18,7 +26,12 @@ import { findStandaloneSection, settingsNavGroups, settingsPageShown } from './s
 
 /** The settings policy both of our builds carry; see `packaging/0k/README.md`. */
 const POLICY = join(process.cwd(), 'packaging/0k/settings-policy.json');
+/** The script every build of ours lays the policy with, and what the apps lay over it. */
+const APPLY = join(process.cwd(), 'packaging/0k/apply-settings-policy.mjs');
+const APP_VALUES = join(process.cwd(), 'packaging/0k/config.json');
 const POLICY_KEYS = ['settingsDefaults', 'settingsLocked', 'settingsLevels'];
+/** What the policy holds besides the settings: where the links of every build lead. */
+const LINK_KEYS = ['hideCommunityLinks', 'links'];
 const LEVEL_KEYS = ['default', 'settings', 'panels', 'parts', 'pages'];
 const LEVELS = ['shown', 'advanced', 'hidden'] as const;
 /** As in the settings reference, `docs/settings.md`. */
@@ -244,9 +257,21 @@ function review(catalog: Catalog, policy: unknown): Review {
 
   if (!isRecord(policy)) errors.push('the policy is not a JSON object');
   const root = isRecord(policy) ? policy : {};
+  const held = [...POLICY_KEYS, ...LINK_KEYS];
   for (const key of Object.keys(root)) {
-    if (!POLICY_KEYS.includes(key))
-      errors.push(`${key}: not a key of a settings policy (${POLICY_KEYS.join(', ')})`);
+    if (!held.includes(key))
+      errors.push(`${key}: not a key of a settings policy (${held.join(', ')})`);
+  }
+
+  // The app drops a link it cannot use, and may show the one of Sable in its place.
+  const hidden = root.hideCommunityLinks;
+  if (hidden !== undefined && typeof hidden !== 'boolean')
+    errors.push(`hideCommunityLinks: ${JSON.stringify(hidden)} is neither true nor false`);
+  const taken: Record<string, unknown> = parseRuntimeConfig({ links: root.links }).links;
+  for (const [name, value] of Object.entries(part(root, 'links', 'links'))) {
+    if (!(name in taken)) errors.push(`links.${name}: no such link`);
+    else if (JSON.stringify(taken[name]) !== JSON.stringify(value))
+      errors.push(`links.${name}: ${JSON.stringify(value)} is not a value of this link`);
   }
 
   const values = {
@@ -641,12 +666,46 @@ describe('reviewing a settings policy', () => {
         settingsLevels: { fields: {}, settings: ['theme'], parts: 'hidden' },
       }).errors
     ).toEqual([
-      'homeserverList: not a key of a settings policy (settingsDefaults, settingsLocked, settingsLevels)',
+      'homeserverList: not a key of a settings policy (settingsDefaults, settingsLocked, settingsLevels, hideCommunityLinks, links)',
       'settingsDefaults: not an object',
       'settingsLevels.fields: not one of default, settings, panels, parts, pages',
       'settingsLevels.settings: not an object',
       'settingsLevels.parts: not an object',
     ]);
+  });
+
+  it('accepts where the links of every build lead, next to its settings', () => {
+    const { errors, warnings } = review(catalog, {
+      hideCommunityLinks: true,
+      links: {
+        source: 'https://git.example/acme/sable',
+        supportRoom: '#help:acme.example',
+        terms: [{ text: 'Terms', url: 'https://acme.example/terms' }],
+      },
+      settingsDefaults: { theme: 'dark' },
+    });
+
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('refuses a link the app does not have, and a value it would drop for the link of Sable', () => {
+    const { errors } = review(catalog, {
+      hideCommunityLinks: 'yes',
+      links: {
+        homepage: 'https://acme.example',
+        source: 'git.example/acme/sable',
+        supportRoom: ' ',
+      },
+    });
+
+    expect(errors).toEqual([
+      'hideCommunityLinks: "yes" is neither true nor false',
+      'links.homepage: no such link',
+      'links.source: "git.example/acme/sable" is not a value of this link',
+      'links.supportRoom: " " is not a value of this link',
+    ]);
+    expect(review(catalog, { links: ['source'] }).errors).toEqual(['links: not an object']);
   });
 
   it('lists what the policy does not name', () => {
@@ -1081,6 +1140,58 @@ describe('the settings policy of our builds', () => {
     const names = ['setting theme', 'setting deploymentTheme', 'panel app-icon'];
 
     expect(decided(names).found.map(({ level }) => level)).toEqual(['shown', 'shown', 'shown']);
+  });
+
+  /** The `config.json` a build of ours ships, as the app reads it: the policy, then the values
+      of that build, laid over the one of the release by the script every build runs. */
+  function shipped(...values: string[]) {
+    const scratch = mkdtempSync(join(tmpdir(), 'settings-policy-'));
+    try {
+      const config = join(scratch, 'config.json');
+      copyFileSync(join(process.cwd(), 'static/config.json'), config);
+      const { status, stderr } = spawnSync(process.execPath, [APPLY, config, ...values], {
+        encoding: 'utf8',
+      });
+
+      expect(stderr).not.toContain('Error');
+      expect(status).toBe(0);
+      return parseRuntimeConfig(readPolicy(config));
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+
+  it('sends people to our room for support and for reports, and to our source code, where the code sends them to those of Sable', () => {
+    const code = parseRuntimeConfig({});
+
+    expect(supportRoom(code)).toBe('#general:sable.moe');
+    expect(sourceUrl(code)).toBe('https://git.sable.moe/SableClient/sable-next');
+    expect(readPolicy(POLICY)).toMatchObject({
+      links: { supportRoom: '#sable:0k.io', source: 'https://github.com/0k/sable' },
+    });
+    for (const config of [shipped(), shipped(APP_VALUES)]) {
+      expect(supportRoom(config)).toBe('#sable:0k.io');
+      expect(reportTarget(config)).toEqual({ kind: 'room', room: '#sable:0k.io' });
+      expect(sourceUrl(config)).toBe('https://github.com/0k/sable');
+    }
+  });
+
+  it('offers neither to vote on features nor to donate, which the code offers for Sable', () => {
+    const code = parseRuntimeConfig({});
+
+    expect(featuresRoom(code)).toBe('#features:sable.moe');
+    expect(donateUrl(code)).toBe('https://opencollective.com/sable');
+    expect(readPolicy(POLICY)).toMatchObject({ hideCommunityLinks: true });
+    for (const config of [shipped(), shipped(APP_VALUES)]) {
+      expect(featuresRoom(config)).toBeNull();
+      expect(donateUrl(config)).toBeNull();
+    }
+  });
+
+  it('leaves the apps the links they add of their own: they look for updates where we publish ours', () => {
+    expect(updateManifestUrl(shipped(APP_VALUES))).toBe(
+      'https://raw.githubusercontent.com/0k/sable/update-manifest/latest.json'
+    );
   });
 
   it('leaves the per-message profiles out of the settings until advanced settings are on, and keeps Privacy for its streamer mode and app lock', () => {
