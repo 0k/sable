@@ -119,23 +119,36 @@ enum RowStateChange {
 
 /// Sends `change` once, then after each change of what the SDK holds for the
 /// thread: its unread state can move without an update of the room.
+///
+/// For `reader`, a session whose client has automatic back-pagination, it also has the thread loaded back to
+/// the event it was read to, each time its unread state moved.
 async fn watch_thread_info<T: Clone + Send + 'static>(
     cache: &matrix_sdk::event_cache::EventCache,
     room_id: &RoomId,
     root: &OwnedEventId,
     changes: mpsc::UnboundedSender<T>,
     change: T,
+    reader: Option<&SignedIn>,
 ) -> Option<Task> {
     let (thread, handles) = cache.thread(room_id, root).await.ok()?;
     let mut updates = thread.subscribe_to_thread_info().await.ok()?;
+    let reader = reader
+        .filter(|_| cache.back_pagination_queue().is_some())
+        .and_then(|session| Some((session.clone(), session.client().user_id()?.to_owned())));
     Some(
         spawn(async move {
             let _handles = handles;
             if changes.send(change.clone()).is_err() {
                 return;
             }
-            while updates.next().await.is_some() {
-                if changes.send(change.clone()).is_err() {
+            let mut searched = HashSet::new();
+            loop {
+                if let Some((session, user_id)) = &reader {
+                    let search =
+                        crate::thread_receipts::load_read_reply(&thread, user_id, &mut searched);
+                    session.core().until_stores_close(Box::pin(search)).await;
+                }
+                if updates.next().await.is_none() || changes.send(change.clone()).is_err() {
                     break;
                 }
             }
@@ -158,8 +171,9 @@ impl RoomListWorker {
                 continue;
             }
             let changes = self.thread_changes.clone();
+            let watched = room_id.to_owned();
             if let Some(task) =
-                watch_thread_info(cache, room_id, root, changes, room_id.to_owned()).await
+                watch_thread_info(cache, room_id, root, changes, watched, Some(&self.core)).await
             {
                 self.thread_updates.insert(key, task);
             }
@@ -1146,6 +1160,7 @@ impl SignedIn {
                                     root,
                                     changes.clone(),
                                     (),
+                                    None,
                                 )
                                 .await
                             {
