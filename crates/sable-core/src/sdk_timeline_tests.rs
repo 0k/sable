@@ -41,7 +41,8 @@ use crate::api::packs::ConvertLegacyParams;
 use crate::api::room_state::{EventParams, EventsRawParams, SendEventParams};
 use crate::api::timeline::{
     MarkReadParams, MarkUnreadParams, ReadMarkerParams, SetPinnedParams, SubscribeOk,
-    SubscribeParams, UnsubscribeParams, WarmRoomsParams,
+    SubscribeParams, SubscribeRoomListParams, UnreadDiagnosticsParams, UnsubscribeParams,
+    WarmRoomsParams,
 };
 use crate::timelines::build_room_timeline;
 
@@ -6642,6 +6643,389 @@ async fn room_badge_respects_unthreaded_receipt_on_thread_reply() {
         counts,
         cases.map(|(case, _, _, expected)| (case, expected)),
         "room row counts (unread, notifying, highlight, room mentions)"
+    );
+}
+
+/// A room whose thread `$root`, started by the account, got the replies `$a`, `$b` then `$c`
+/// of Bob on the homeserver, and the device of the account that Sable runs on: its stores
+/// are kept in a directory, so it can be closed and opened again.
+struct ThreadReadElsewhere {
+    server: MatrixMockServer,
+    stores: tempfile::TempDir,
+    factory: EventFactory,
+}
+
+/// What a device shows of the thread: the event of the account's thread receipt, as the
+/// store holds it and as the replies are counted from it, then the (unread, notifying)
+/// replies of the thread, of the main timeline, and of the room's row.
+#[derive(Debug, PartialEq)]
+struct ThreadRead {
+    stored: Option<String>,
+    counted_from: Option<String>,
+    thread: (u32, u32),
+    main: (u32, u32),
+    row: (u32, u32),
+}
+
+/// A count that must change is waited for, on the changes of the room list, and is a failure
+/// when not seen by then. It changed 3.0 to 3.4 s after Sable started (2 tests, 2026-12-21):
+/// the SDK waits 3 s for a sync to give a token before it asks for the end of a thread.
+const THREAD_READ_OVERDUE: Duration = Duration::from_secs(10);
+
+impl ThreadReadElsewhere {
+    const ROOM: &'static str = "!read-elsewhere:example.org";
+    const READER: &'static str = "@reader:example.org";
+
+    async fn new() -> Self {
+        let server = MatrixMockServer::new().await;
+        server.mock_room_state_encryption().plain().mount().await;
+        Self {
+            server,
+            stores: tempfile::tempdir().unwrap(),
+            factory: EventFactory::new()
+                .room(<&ruma::RoomId>::try_from(Self::ROOM).unwrap())
+                .sender(User::Bob),
+        }
+    }
+
+    fn room_id() -> &'static ruma::RoomId {
+        <&ruma::RoomId>::try_from(Self::ROOM).unwrap()
+    }
+
+    fn reader() -> &'static ruma::UserId {
+        <&ruma::UserId>::try_from(Self::READER).unwrap()
+    }
+
+    fn root() -> &'static ruma::EventId {
+        event_id!("$root")
+    }
+
+    /// Opens the device's stores. `fill_sync_gaps` is the account setting that lets Sable
+    /// ask the homeserver for events on its own.
+    async fn device(&self, fill_sync_gaps: bool) -> matrix_sdk::Client {
+        let stores = self.stores.path().to_owned();
+        self.server
+            .client_builder()
+            .logged_in_with_token(
+                matrix_sdk_test::TestAuthToken::AccessDefault.into(),
+                Self::reader().to_owned(),
+                ruma::device_id!("SABLE").to_owned(),
+            )
+            .on_builder(move |builder| {
+                builder
+                    .sqlite_store(stores, None)
+                    .with_threading_support(session::THREADING_SUPPORT)
+                    .with_enable_automatic_back_pagination(fill_sync_gaps)
+            })
+            .build()
+            .await
+    }
+
+    /// The first sync of the room: the account's push rules, the members, and the root of
+    /// the thread, which the account sent.
+    async fn sync_root(&self, device: &matrix_sdk::Client) {
+        let factory = &self.factory;
+        self.server
+            .mock_sync()
+            .ok_and_run(device, |builder| {
+                builder.add_global_account_data(
+                    factory.push_rules(ruma::push::Ruleset::server_default(Self::reader())),
+                );
+                builder.add_joined_room(
+                    JoinedRoomBuilder::new(Self::room_id())
+                        .add_state_event(factory.member(Self::reader()))
+                        .add_state_event(factory.member(User::Bob))
+                        .add_state_event(factory.power_levels())
+                        .add_timeline_event(
+                            factory
+                                .text_msg("root")
+                                .event_id(Self::root())
+                                .sender(Self::reader()),
+                        )
+                        .set_unread_notifications_count(
+                            json!({"notification_count": 0, "highlight_count": 0}),
+                        ),
+                );
+            })
+            .await;
+    }
+
+    /// A reply of Bob in the thread.
+    fn reply(
+        &self,
+        id: &ruma::EventId,
+    ) -> matrix_sdk_test::event_factory::EventBuilder<RoomMessageEventContent> {
+        self.factory
+            .text_msg(id.as_str())
+            .event_id(id)
+            .in_thread(Self::root(), Self::root())
+    }
+
+    /// A sync that brings these replies, as they were sent.
+    async fn sync_replies(&self, device: &matrix_sdk::Client, replies: &[&ruma::EventId]) {
+        let room = replies
+            .iter()
+            .fold(JoinedRoomBuilder::new(Self::room_id()), |room, id| {
+                room.add_timeline_event(self.reply(id))
+            });
+        self.server.sync_room(device, room).await;
+    }
+
+    /// A sync that left events out before the replies it brings: these replies only.
+    async fn sync_replies_after_a_gap(
+        &self,
+        device: &matrix_sdk::Client,
+        replies: &[&ruma::EventId],
+    ) {
+        let room = replies.iter().fold(
+            JoinedRoomBuilder::new(Self::room_id())
+                .set_timeline_limited()
+                .set_timeline_prev_batch("before-the-replies"),
+            |room, id| room.add_timeline_event(self.reply(id)),
+        );
+        self.server.sync_room(device, room).await;
+    }
+
+    /// A sync that brings the receipt another device of the account sent for the thread.
+    async fn sync_thread_receipt(&self, device: &matrix_sdk::Client, read: &ruma::EventId) {
+        let receipt = self
+            .factory
+            .read_receipts()
+            .add(
+                read,
+                Self::reader(),
+                ReceiptType::Read,
+                ReceiptThread::Thread(Self::root().to_owned()),
+            )
+            .into_event();
+        self.server
+            .sync_room(
+                device,
+                JoinedRoomBuilder::new(Self::room_id()).add_receipt(receipt),
+            )
+            .await;
+    }
+
+    /// The homeserver gives the replies it holds of the thread, the latest first, to who
+    /// asks for them. They fit in one answer.
+    async fn serve_replies(&self, latest_first: &[&ruma::EventId]) -> wiremock::MockGuard {
+        self.server
+            .mock_room_relations()
+            .match_target_event(Self::root().to_owned())
+            .ok(
+                matrix_sdk::test_utils::mocks::RoomRelationsResponseTemplate::default().events(
+                    latest_first
+                        .iter()
+                        .map(|id| self.reply(id).into_raw_timeline())
+                        .collect(),
+                ),
+            )
+            .mount_as_scoped()
+            .await
+    }
+
+    /// How many times the homeserver was asked for replies of the thread.
+    async fn replies_asked(&self) -> usize {
+        let requests = self.server.server().received_requests().await.unwrap();
+        requests
+            .iter()
+            .filter(|request| request.url.path().contains("/relations/"))
+            .count()
+    }
+}
+
+/// Sable running on a device, its room list open as the app keeps it.
+struct RunningSable {
+    core: Arc<Core>,
+    device: matrix_sdk::Client,
+    changes: tokio::sync::mpsc::UnboundedReceiver<CoreEvent>,
+}
+
+impl RunningSable {
+    async fn start(server: &MatrixMockServer, device: &matrix_sdk::Client) -> Self {
+        let (core, changes) = crate::test_support::signed_in_core(server, device.clone()).await;
+        core.run(SubscribeRoomListParams::default()).await.unwrap();
+        Self {
+            core,
+            device: device.clone(),
+            changes,
+        }
+    }
+
+    async fn thread_read_now(&self) -> ThreadRead {
+        let room_id = ThreadReadElsewhere::room_id();
+        let root = ThreadReadElsewhere::root();
+        let joined = self.device.get_room(room_id).unwrap();
+        let stored = joined
+            .load_user_receipt(
+                ReceiptType::Read,
+                &ReceiptThread::Thread(root.to_owned()),
+                ThreadReadElsewhere::reader(),
+            )
+            .await
+            .unwrap();
+        let info = self
+            .device
+            .event_cache()
+            .unwrap()
+            .thread_info(room_id, root)
+            .await
+            .unwrap();
+        let diagnostics = self
+            .core
+            .run(UnreadDiagnosticsParams {
+                thread_roots: vec![root.to_owned()],
+                room_id: room_id.to_owned(),
+            })
+            .await
+            .unwrap();
+        let thread = diagnostics
+            .threads
+            .iter()
+            .find(|thread| thread.root_event_id == root.as_str())
+            .map_or((0, 0), |thread| (thread.read.unread, thread.read.notifying));
+        let item = matrix_sdk_ui::room_list_service::RoomListItem::from(joined);
+        let mut cache = std::collections::HashMap::new();
+        super::view::enrich_rooms([&item], &mut cache).await;
+        let row = room_row(&item, &cache);
+        ThreadRead {
+            stored: stored.map(|(event_id, _)| event_id.to_string()),
+            counted_from: info
+                .and_then(|info| info.read_receipts.latest_active)
+                .map(|receipt| receipt.event_id.to_string()),
+            thread,
+            main: (diagnostics.main.unread, diagnostics.main.notifying),
+            row: (row.unread, row.notifying),
+        }
+    }
+
+    /// What the thread shows once it shows `expected`, else what it still shows when
+    /// overdue.
+    async fn thread_read(&mut self, expected: &ThreadRead) -> ThreadRead {
+        let overdue = tokio::time::Instant::now() + THREAD_READ_OVERDUE;
+        loop {
+            let read = self.thread_read_now().await;
+            if read == *expected {
+                return read;
+            }
+            let changed = tokio::time::timeout_at(overdue, async {
+                while !matches!(
+                    self.changes.recv().await,
+                    Some(CoreEvent::RoomListDiff { .. }) | None
+                ) {}
+            });
+            if changed.await.is_err() {
+                return read;
+            }
+        }
+    }
+}
+
+/// What the thread shows when it was read to `read` and counts these replies.
+fn thread_read_to(read: &str, replies: (u32, u32)) -> ThreadRead {
+    ThreadRead {
+        stored: Some(read.to_owned()),
+        counted_from: Some(read.to_owned()),
+        thread: replies,
+        main: (0, 0),
+        row: replies,
+    }
+}
+
+#[tokio::test]
+async fn a_reply_after_the_one_read_elsewhere_counts_once_when_the_device_holds_them_all() {
+    let thread = ThreadReadElsewhere::new().await;
+    let (a, b, c) = (event_id!("$a"), event_id!("$b"), event_id!("$c"));
+    let device = thread.device(true).await;
+
+    thread.sync_root(&device).await;
+    thread.sync_replies(&device, &[a, b]).await;
+    thread.sync_thread_receipt(&device, b).await;
+    let read = thread_read_to("$b", (0, 0));
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(sable.thread_read(&read).await, read, "read to `$b`");
+
+    // A sync that overlaps what the device holds.
+    thread.sync_replies_after_a_gap(&device, &[a, b]).await;
+    assert_eq!(sable.thread_read(&read).await, read, "`$a` and `$b` again");
+
+    thread.sync_replies(&device, &[c]).await;
+    let unread = thread_read_to("$b", (1, 1));
+    assert_eq!(sable.thread_read(&unread).await, unread, "`$c` is unread");
+
+    drop(sable);
+    drop(device);
+    let device = thread.device(true).await;
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(
+        sable.thread_read(&unread).await,
+        unread,
+        "the stores reopened"
+    );
+
+    thread.sync_thread_receipt(&device, c).await;
+    let read = thread_read_to("$c", (0, 0));
+    assert_eq!(sable.thread_read(&read).await, read, "`$c` read in turn");
+    assert_eq!(thread.replies_asked().await, 0, "nothing was missing");
+}
+
+#[tokio::test]
+async fn older_replies_loaded_by_opening_a_thread_read_elsewhere_stay_read() {
+    let thread = ThreadReadElsewhere::new().await;
+    let (a, b) = (event_id!("$a"), event_id!("$b"));
+    let device = thread.device(true).await;
+    let started = thread
+        .factory
+        .text_msg("root")
+        .event_id(ThreadReadElsewhere::root())
+        .sender(ThreadReadElsewhere::reader());
+    thread
+        .server
+        .mock_room_event()
+        .match_event_id()
+        .ok(started.into_event())
+        .mount()
+        .await;
+    thread
+        .server
+        .mock_room_relations()
+        .match_target_event(ThreadReadElsewhere::root().to_owned())
+        .match_from("before-the-replies")
+        .ok(
+            matrix_sdk::test_utils::mocks::RoomRelationsResponseTemplate::default()
+                .events(vec![thread.reply(a).into_raw_timeline()]),
+        )
+        .mount()
+        .await;
+    let _replies = thread.serve_replies(&[b, a]).await;
+
+    // The device was away: its first sync of the room brings `$b` only, read elsewhere.
+    thread.sync_replies_after_a_gap(&device, &[b]).await;
+    thread.sync_thread_receipt(&device, b).await;
+    let read = thread_read_to("$b", (0, 0));
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(sable.thread_read(&read).await, read, "read to `$b`");
+
+    let room = device.get_room(ThreadReadElsewhere::room_id()).unwrap();
+    let opened = build_room_timeline(
+        &room,
+        &TimelineFocusView::Thread {
+            root_event_id: ThreadReadElsewhere::root().to_owned(),
+        },
+        false,
+    )
+    .await
+    .unwrap();
+    opened.paginate_backwards(10).await.unwrap();
+    assert_eq!(
+        event_ids(opened.items().await),
+        ["$root", "$a", "$b"],
+        "the thread as opened"
+    );
+    assert_eq!(
+        sable.thread_read(&read).await,
+        read,
+        "`$a` came before `$b`"
     );
 }
 
