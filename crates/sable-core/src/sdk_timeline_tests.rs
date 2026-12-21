@@ -6928,6 +6928,15 @@ impl ThreadReadElsewhere {
         self.server.sync_room(device, room).await;
     }
 
+    /// A sync that brings this reply, all that was sent since the previous sync, with a token
+    /// to ask for the events before it, as sliding sync gives one with every room.
+    async fn sync_reply_with_a_token(&self, device: &matrix_sdk::Client, reply: &ruma::EventId) {
+        let room = JoinedRoomBuilder::new(Self::room_id())
+            .set_timeline_prev_batch(format!("before-{reply}"))
+            .add_timeline_event(self.reply(reply));
+        self.server.sync_room(device, room).await;
+    }
+
     /// A sync that brings the receipt another device of the account sent for the thread.
     async fn sync_thread_receipt(&self, device: &matrix_sdk::Client, read: &ruma::EventId) {
         let receipt = self
@@ -6966,6 +6975,25 @@ impl ThreadReadElsewhere {
             .await
     }
 
+    /// The homeserver gives these replies, the latest first, to who asks for the ones before
+    /// `reply` with the token the sync that brought it gave.
+    async fn serve_replies_before(&self, reply: &ruma::EventId, latest_first: &[&ruma::EventId]) {
+        self.server
+            .mock_room_relations()
+            .match_target_event(Self::root().to_owned())
+            .match_from(&format!("before-{reply}"))
+            .ok(
+                matrix_sdk::test_utils::mocks::RoomRelationsResponseTemplate::default().events(
+                    latest_first
+                        .iter()
+                        .map(|id| self.reply(id).into_raw_timeline())
+                        .collect(),
+                ),
+            )
+            .mount()
+            .await;
+    }
+
     /// How many times the homeserver was asked for replies of the thread.
     async fn replies_asked(&self) -> usize {
         let requests = self.server.server().received_requests().await.unwrap();
@@ -6973,6 +7001,24 @@ impl ThreadReadElsewhere {
             .iter()
             .filter(|request| request.url.path().contains("/relations/"))
             .count()
+    }
+
+    /// Which of the thread's events the device holds.
+    async fn held(device: &matrix_sdk::Client) -> Vec<&'static str> {
+        let (cache, _handles) = device
+            .event_cache()
+            .unwrap()
+            .room(Self::room_id())
+            .await
+            .unwrap();
+        let mut held = Vec::new();
+        for id in ["$root", "$a", "$b", "$c"] {
+            let event_id = <&ruma::EventId>::try_from(id).unwrap();
+            if cache.find_event(event_id).await.unwrap().is_some() {
+                held.push(id);
+            }
+        }
+        held
     }
 }
 
@@ -7075,6 +7121,79 @@ fn thread_read_to(read: &str, replies: (u32, u32)) -> ThreadRead {
 }
 
 #[tokio::test]
+async fn a_thread_read_elsewhere_to_a_reply_the_device_lacks_shows_no_unread_reply() {
+    let thread = ThreadReadElsewhere::new().await;
+    let (a, b) = (event_id!("$a"), event_id!("$b"));
+    let _replies = thread.serve_replies(&[b, a]).await;
+    let device = thread.device(true).await;
+
+    // The homeserver holds `$root`, `$a` then `$b`, and another device read to `$b`.
+    thread.sync_root(&device).await;
+    thread.sync_thread_receipt(&device, b).await;
+    thread.sync_replies(&device, &[a]).await;
+    assert_eq!(ThreadReadElsewhere::held(&device).await, ["$root", "$a"]);
+
+    let read = thread_read_to("$b", (0, 0));
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(
+        sable.thread_read(&read).await,
+        read,
+        "`$a` came before `$b`"
+    );
+
+    thread.sync_thread_receipt(&device, b).await;
+    assert_eq!(sable.thread_read(&read).await, read, "the receipt again");
+
+    drop(sable);
+    drop(device);
+    let device = thread.device(true).await;
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(sable.thread_read(&read).await, read, "the stores reopened");
+
+    thread.sync_replies_after_a_gap(&device, &[a, b]).await;
+    assert_eq!(sable.thread_read(&read).await, read, "`$a` and `$b` again");
+}
+
+#[tokio::test]
+async fn a_reply_after_the_one_read_elsewhere_counts_alone_when_the_device_lacks_that_one() {
+    let thread = ThreadReadElsewhere::new().await;
+    let (a, b, c) = (event_id!("$a"), event_id!("$b"), event_id!("$c"));
+    let _replies = thread.serve_replies(&[c, b, a]).await;
+    let device = thread.device(true).await;
+
+    // Another device read to `$b`, then Bob sent `$c`.
+    thread.sync_root(&device).await;
+    thread.sync_thread_receipt(&device, b).await;
+    thread.sync_replies(&device, &[a, c]).await;
+    assert_eq!(
+        ThreadReadElsewhere::held(&device).await,
+        ["$root", "$a", "$c"]
+    );
+
+    let unread = thread_read_to("$b", (1, 1));
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(
+        sable.thread_read(&unread).await,
+        unread,
+        "`$c` alone is unread"
+    );
+
+    drop(sable);
+    drop(device);
+    let device = thread.device(true).await;
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(
+        sable.thread_read(&unread).await,
+        unread,
+        "the stores reopened"
+    );
+
+    thread.sync_thread_receipt(&device, c).await;
+    let read = thread_read_to("$c", (0, 0));
+    assert_eq!(sable.thread_read(&read).await, read, "`$c` read in turn");
+}
+
+#[tokio::test]
 async fn a_reply_after_the_one_read_elsewhere_counts_once_when_the_device_holds_them_all() {
     let thread = ThreadReadElsewhere::new().await;
     let (a, b, c) = (event_id!("$a"), event_id!("$b"), event_id!("$c"));
@@ -7108,6 +7227,97 @@ async fn a_reply_after_the_one_read_elsewhere_counts_once_when_the_device_holds_
     thread.sync_thread_receipt(&device, c).await;
     let read = thread_read_to("$c", (0, 0));
     assert_eq!(sable.thread_read(&read).await, read, "`$c` read in turn");
+    assert_eq!(thread.replies_asked().await, 0, "nothing was missing");
+}
+
+#[tokio::test]
+async fn replies_after_the_one_read_elsewhere_all_count_when_each_sync_brings_one() {
+    let thread = ThreadReadElsewhere::new().await;
+    let (a, b) = (event_id!("$a"), event_id!("$b"));
+    let device = thread.device(true).await;
+
+    thread.sync_root(&device).await;
+    thread.sync_replies(&device, &[a, b]).await;
+    thread.sync_thread_receipt(&device, b).await;
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    let read = thread_read_to("$b", (0, 0));
+    assert_eq!(sable.thread_read(&read).await, read, "read to `$b`");
+
+    // Bob sends `$c`, `$d` then `$e`, each one seen by a sync of its own.
+    let mut sent = vec![b, a];
+    let mut expected = read;
+    for (reply, unread) in [
+        (event_id!("$c"), 1),
+        (event_id!("$d"), 2),
+        (event_id!("$e"), 3),
+    ] {
+        thread.serve_replies_before(reply, &sent).await;
+        sent.insert(0, reply);
+        thread.sync_reply_with_a_token(&device, reply).await;
+        expected = thread_read_to("$b", (unread, unread));
+        assert_eq!(sable.thread_read(&expected).await, expected, "{reply} came");
+    }
+
+    drop(sable);
+    drop(device);
+    let _replies = thread.serve_replies(&sent).await;
+    let device = thread.device(true).await;
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    assert_eq!(
+        sable.thread_read(&expected).await,
+        expected,
+        "the stores reopened"
+    );
+
+    let last = event_id!("$f");
+    thread.serve_replies_before(last, &sent).await;
+    thread.sync_reply_with_a_token(&device, last).await;
+    let expected = thread_read_to("$b", (4, 4));
+    assert_eq!(sable.thread_read(&expected).await, expected, "$f came");
+}
+
+#[tokio::test]
+async fn a_thread_read_with_its_room_counts_no_reply_the_device_did_not_sync() {
+    let thread = ThreadReadElsewhere::new().await;
+    let (a, b) = (event_id!("$a"), event_id!("$b"));
+    let main = event_id!("$main");
+    let _replies = thread.serve_replies(&[b, a]).await;
+    let device = thread.device(true).await;
+
+    // The device joins after `$a`: its first sync of the room brings `$b`, then a message of
+    // the main timeline, which another device of the account read, and the room with it.
+    thread.sync_root(&device).await;
+    let receipt = thread
+        .factory
+        .read_receipts()
+        .add(
+            main,
+            ThreadReadElsewhere::reader(),
+            ReceiptType::Read,
+            ReceiptThread::Unthreaded,
+        )
+        .into_event();
+    let room = JoinedRoomBuilder::new(ThreadReadElsewhere::room_id())
+        .set_timeline_limited()
+        .set_timeline_prev_batch("before-b")
+        .add_timeline_event(thread.reply(b))
+        .add_timeline_event(thread.factory.text_msg("main").event_id(main))
+        .add_receipt(receipt);
+    thread.server.sync_room(&device, room).await;
+
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+    let read = ThreadRead {
+        stored: None,
+        counted_from: None,
+        thread: (0, 0),
+        main: (0, 0),
+        row: (0, 0),
+    };
+    let shown = sable.thread_read(&read).await;
+    assert_eq!(
+        (shown.thread, shown.main, shown.row),
+        ((0, 0), (0, 0), (0, 0))
+    );
     assert_eq!(thread.replies_asked().await, 0, "nothing was missing");
 }
 
@@ -7169,6 +7379,26 @@ async fn older_replies_loaded_by_opening_a_thread_read_elsewhere_stay_read() {
         read,
         "`$a` came before `$b`"
     );
+}
+
+#[tokio::test]
+async fn a_device_not_asked_to_fill_sync_gaps_asks_for_no_reply_and_counts_what_it_holds() {
+    let thread = ThreadReadElsewhere::new().await;
+    let (a, b) = (event_id!("$a"), event_id!("$b"));
+    let _replies = thread.serve_replies(&[b, a]).await;
+    let device = thread.device(false).await;
+
+    thread.sync_root(&device).await;
+    thread.sync_thread_receipt(&device, b).await;
+    thread.sync_replies(&device, &[a]).await;
+    let mut sable = RunningSable::start(&thread.server, &device).await;
+
+    // Shown from the start, so nothing is waited for.
+    let counted = thread_read_to("$b", (1, 1));
+    assert_eq!(sable.thread_read(&counted).await, counted);
+    thread.sync_thread_receipt(&device, b).await;
+    assert_eq!(sable.thread_read(&counted).await, counted);
+    assert_eq!(thread.replies_asked().await, 0);
 }
 
 #[tokio::test]
