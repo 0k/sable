@@ -1,4 +1,9 @@
 {
+  "hideCommunityLinks": true,
+  "links": {
+    "source": "https://github.com/0k/sable",
+    "supportRoom": "#sable:0k.io"
+  },
   "settingsDefaults": {
     "showActiveThreadsInSidebar": false,
     "showDmTopics": false,
