@@ -15,6 +15,7 @@
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
+  import type { ThreadOpeningRead } from '#lib/rooms/thread-roots.svelte.js';
   import { useThreadSidebar } from '#lib/features/sidebar/thread-sidebar.svelte.js';
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
@@ -43,6 +44,7 @@
     roomId: string;
     rootEventId: string;
     focusEventId?: string | null;
+    openingRead?: ThreadOpeningRead;
     roomName?: string | null;
     rootMessage?: TimelineItemView | null;
     sidePanel?: boolean;
@@ -65,6 +67,7 @@
     roomId,
     rootEventId,
     focusEventId = null,
+    openingRead,
     roomName = null,
     rootMessage = null,
     sidePanel = false,
@@ -188,6 +191,20 @@
 
   function requestHistory(): Promise<boolean> {
     return timeline.paginateBackward(25);
+  }
+
+  async function loadOpeningReadMarker(): Promise<string | null> {
+    const boundary = openingRead?.eventId ?? rootEventId;
+    const subscription = timeline.subscriptionId;
+    const canLoad = (): boolean =>
+      subscription !== null &&
+      subscription === timeline.subscriptionId &&
+      timeline.mode.kind === 'thread' &&
+      timeline.backwardPagination === 'idle';
+    while (canLoad() && !timeline.items.some((item) => item.event_id === boundary)) {
+      if (await requestHistory()) break;
+    }
+    return boundary;
   }
 
   function requestFuture(): Promise<boolean> {
@@ -350,6 +367,9 @@
     callbacks={timelineCallbacks}
     onRequestHistory={requestHistory}
     onRequestFuture={requestFuture}
+    hasUnread={openingRead?.hasUnread ?? false}
+    countedUnread={openingRead?.unread ?? 0}
+    onLoadReadMarker={loadOpeningReadMarker}
     onRead={markRead}
     currentUserId={core.session?.user_id ?? null}
   />

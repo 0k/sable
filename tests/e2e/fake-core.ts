@@ -172,6 +172,7 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
         unread: Math.max(raw.unread, raw.highlight),
         notifying: Math.max(raw.notifying, raw.highlight),
         highlight: raw.highlight,
+        room_mentions: 0,
         marked: raw.marked_unread,
       },
     });
@@ -723,9 +724,10 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             unread: total.unread + entry.counts.unread,
             notifying: total.notifying + entry.counts.notifying,
             highlight: total.highlight + entry.counts.highlight,
+            room_mentions: total.room_mentions + (entry.counts.room_mentions ?? 0),
             marked: total.marked || entry.counts.marked,
           }),
-          { unread: 0, notifying: 0, highlight: 0, marked: false }
+          { unread: 0, notifying: 0, highlight: 0, room_mentions: 0, marked: false }
         ),
         unread_rooms: members
           .filter((entry) => entry.counts.unread > 0 || entry.counts.highlight > 0)
@@ -1662,6 +1664,8 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
             subscription,
             items: discoveryThreads.filter((root) => root.event_id === focus.root_event_id),
             aggregations: [],
+            corrected_read_marker: null,
+            thread_unread: null,
           };
         }
         return {
@@ -1703,6 +1707,8 @@ export async function installFakeCore(page: Page, mode: WorkerMode): Promise<voi
                   ]
                 : timelineSnapshot(roomName),
           aggregations: [],
+          corrected_read_marker: null,
+          thread_unread: null,
         };
       },
       'timeline.unsubscribe': (params) => {

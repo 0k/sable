@@ -20,7 +20,13 @@ function fixture(items: TimelineItemView[], listed: TimelineItemView[]) {
       };
     }),
   };
-  core.rpc.timeline.subscribe.mockResolvedValue({ subscription: 1, items, aggregations: [] });
+  core.rpc.timeline.subscribe.mockResolvedValue({
+    subscription: 1,
+    items,
+    aggregations: [],
+    corrected_read_marker: null,
+    thread_unread: null,
+  });
   core.rpc.timeline.unsubscribe.mockResolvedValue(null);
   core.rpc.timeline.readMarker.mockResolvedValue(null);
   core.rpc.timeline.eventItems.mockResolvedValue([]);
@@ -109,7 +115,7 @@ test('an older redacted thread stays hidden through discovery refresh and reopen
   await forum.paginateBackward();
   expect(forum.threads.map((thread) => thread.eventId)).toEqual(['$other']);
 
-  emit({ type: 'threads_changed', room_id: '!forum:example.org' });
+  emit({ type: 'threads_changed', room_id: '!forum:example.org', unread: {} });
   await vi.advanceTimersByTimeAsync(250);
   expect(core.rpc.timeline.listThreads).toHaveBeenCalledTimes(3);
   expect(forum.threads.map((thread) => thread.eventId)).toEqual(['$other']);
