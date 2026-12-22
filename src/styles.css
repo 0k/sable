@@ -49,6 +49,9 @@ html {
   /* Dimmed headings need a little more ink on the grey of a side bar. */
   --side-bar-dimmed-opacity: 0.65;
 
+  /* How much of the text colour the grey unread badges take. */
+  --unread-badge-strength: 20%;
+
   /* Primary */
   --primary-main: #6e56cf;
   --primary-main-hover: #644ec1;
@@ -304,6 +307,7 @@ html {
     --side-bar-container-active: var(--bg-container-active);
     --side-bar-container-line: var(--bg-container-line);
     --side-bar-dimmed-opacity: 0;
+    --unread-badge-strength: 35%;
 
     /* Primary */
     --primary-main: #bdb6ec;
@@ -402,6 +406,7 @@ html {
   --side-bar-container-active: var(--bg-container-active);
   --side-bar-container-line: var(--bg-container-line);
   --side-bar-dimmed-opacity: 0;
+  --unread-badge-strength: 35%;
   --primary-main: #bdb6ec;
   --primary-main-hover: #a9a1e6;
   --primary-main-active: #958be0;

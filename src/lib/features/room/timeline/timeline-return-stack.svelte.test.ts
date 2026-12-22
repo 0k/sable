@@ -15,6 +15,8 @@ function fixture(loaded: string[], lastVisible: number | null) {
         collapsed: false,
         groupStart: false,
         unreadCount: 0,
+        threadRunStart: false,
+        threadRootItem: null,
       },
     })),
     lastVisible,

@@ -26,6 +26,7 @@ export function withCounts(room: RawSummary): RoomListItemView {
       unread: muted ? 0 : Math.max(room.unread, room.highlight),
       notifying: muted ? 0 : Math.max(room.notifying, room.highlight),
       highlight: muted ? 0 : room.highlight,
+      room_mentions: 0,
       marked: room.marked_unread,
     },
   };

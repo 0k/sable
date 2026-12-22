@@ -18,6 +18,8 @@ function row(index: number, id: string) {
       collapsed: false,
       groupStart: false,
       unreadCount: 0,
+      threadRunStart: false,
+      threadRootItem: null,
     } satisfies RowValue,
   };
 }

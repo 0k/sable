@@ -189,6 +189,7 @@ const fn add_unread(total: &mut RoomUnreadView, counts: RoomUnreadView) {
     total.unread = total.unread.saturating_add(counts.unread);
     total.notifying = total.notifying.saturating_add(counts.notifying);
     total.highlight = total.highlight.saturating_add(counts.highlight);
+    total.room_mentions = total.room_mentions.saturating_add(counts.room_mentions);
     total.marked |= counts.marked;
 }
 

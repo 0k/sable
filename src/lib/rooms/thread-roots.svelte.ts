@@ -14,6 +14,12 @@ export function threadActivity(root: TimelineItemView, latest?: TimelineItemView
 }
 
 export type ThreadUnread = { fresh: boolean; replies: number };
+export type ThreadOpeningRead = {
+  hasUnread: boolean;
+  eventId: string | null;
+  /** How many replies the thread counts as unread, the number its marks show. */
+  unread: number;
+};
 type UnreadDiagnostics = Awaited<ReturnType<CoreClient['rpc']['timeline']['unreadDiagnostics']>>;
 type ThreadReceipt = UnreadDiagnostics['threads'][number];
 type LocalRead = { eventId: string; timestamp: number };
@@ -23,27 +29,32 @@ function countKey(latestId: string, receiptId: string | null | undefined): strin
   return `${latestId}:${receiptId ?? ''}`;
 }
 
-function activityCutoff(startedAt: number, readState: UnreadDiagnostics): number {
-  return Math.max(startedAt - THREAD_ACTIVITY_WINDOW, readState.unthreaded_receipt_timestamp ?? 0);
-}
-
 function unreadForRoot(
   root: TimelineItemView,
   latest: TimelineItemView | undefined,
   receipt: ThreadReceipt | undefined,
   read: LocalRead | undefined,
   counted: CountedUnread | undefined,
-  context: { userId: string | undefined; cutoff: number }
+  context: { userId: string | undefined; cutoff: number; unthreadedTimestamp: number },
+  authoritative: number | undefined
 ): ThreadUnread | null {
   const latestId = root.thread_summary?.latest_event_id;
   const timestamp = threadActivity(root, latest);
   const sender = root.thread_summary?.latest_sender ?? latest?.sender;
-  if (timestamp <= context.cutoff) return null;
-  if (latestId && (latestId === receipt?.receipt_event_id || latestId === read?.eventId)) {
-    return null;
-  }
+  if (latestId && latestId === read?.eventId) return null;
   if (read && timestamp <= read.timestamp) return null;
+  if (authoritative !== undefined) {
+    return authoritative > 0 ? { fresh: !receipt?.receipt_event_id, replies: authoritative } : null;
+  }
+  if (timestamp <= context.cutoff || (latestId && latestId === receipt?.receipt_event_id))
+    return null;
   if (sender != null && sender === context.userId) return null;
+  // A positive SDK-backed count was computed by event order. Wall-clock
+  // timestamps are only a fallback for threads without a counted suffix.
+  if (receipt && receipt.unread > 0) {
+    return { fresh: !receipt.receipt_event_id, replies: receipt.unread };
+  }
+  if (timestamp <= context.unthreadedTimestamp) return null;
   if (counted?.count === 0) return null;
 
   if (receipt?.receipt_event_id) {
@@ -55,10 +66,7 @@ function unreadForRoot(
     return null;
   }
 
-  const replies =
-    receipt && receipt.unread > 0
-      ? receipt.unread
-      : (counted?.count ?? (root.thread_summary?.num_replies === 1 && latestId ? 1 : 0));
+  const replies = counted?.count ?? (root.thread_summary?.num_replies === 1 && latestId ? 1 : 0);
   return { fresh: !receipt?.receipt_event_id, replies };
 }
 
@@ -87,12 +95,13 @@ export class ThreadRoots {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- derived index rebuilt from reactive inputs
     const activity = new Map<string, ThreadUnread>();
     const readState = this.readState;
-    if (readState === null) return activity;
+    if (readState === null && !this.options.unread) return activity;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- derived index rebuilt from reactive inputs
-    const receipts = new Map(readState.threads.map((entry) => [entry.root_event_id, entry]));
+    const receipts = new Map(readState?.threads.map((entry) => [entry.root_event_id, entry]));
     const context = {
       userId: this.core.session?.user_id,
-      cutoff: activityCutoff(this.startedAt, readState),
+      cutoff: this.startedAt - THREAD_ACTIVITY_WINDOW,
+      unthreadedTimestamp: readState?.unthreaded_receipt_timestamp ?? 0,
     };
     for (const root of this.items) {
       const rootId = root.event_id ?? root.id;
@@ -108,7 +117,8 @@ export class ThreadRoots {
         receipt,
         this.locallyRead.get(rootId),
         counted,
-        context
+        context,
+        this.options.unread?.(rootId)
       );
       if (entry) activity.set(rootId, entry);
     }
@@ -138,7 +148,10 @@ export class ThreadRoots {
 
   constructor(
     private readonly core: CoreClient,
-    private readonly options: { lazyPreviews?: boolean } = {}
+    private readonly options: {
+      lazyPreviews?: boolean;
+      unread?: (rootId: string) => number | undefined;
+    } = {}
   ) {}
 
   get activeRoomId(): string | null {
@@ -205,15 +218,36 @@ export class ThreadRoots {
     }
   }
 
-  markRootRead(rootId: string): void {
+  markRootRead(rootId: string, inlineLatest?: TimelineItemView): void {
     const root = this.items.find((entry) => (entry.event_id ?? entry.id) === rootId);
-    const latestId = root?.thread_summary?.latest_event_id ?? null;
+    const latestId = root?.thread_summary?.latest_event_id ?? inlineLatest?.event_id ?? null;
     const latest = this.latestById.get(latestId);
     this.recordLocalRead(
       rootId,
       latestId ?? rootId,
-      root ? threadActivity(root, latest) : Date.now()
+      root ? threadActivity(root, latest) : (inlineLatest?.timestamp ?? Date.now())
     );
+  }
+
+  replyReadLocally(rootId: string, reply: TimelineItemView): boolean {
+    const read = this.locallyRead.get(rootId);
+    return (
+      read !== undefined && (read.eventId === reply.event_id || reply.timestamp <= read.timestamp)
+    );
+  }
+
+  openingRead(rootId: string): ThreadOpeningRead {
+    return {
+      hasUnread:
+        this.activity.has(rootId) ||
+        (!this.items.some((root) => root.event_id === rootId) &&
+          (this.options.unread?.(rootId) ?? 0) > 0),
+      eventId:
+        this.locallyRead.get(rootId)?.eventId ??
+        this.readState?.threads.find((entry) => entry.root_event_id === rootId)?.receipt_event_id ??
+        null,
+      unread: this.activity.get(rootId)?.replies ?? this.options.unread?.(rootId) ?? 0,
+    };
   }
 
   markRead(rootId: string, item: TimelineItemView): void {
@@ -302,7 +336,10 @@ export class ThreadRoots {
   ): Promise<void> {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local lookup map for one async pass
     const receipts = new Map(readState.threads.map((entry) => [entry.root_event_id, entry]));
-    const cutoff = activityCutoff(this.startedAt, readState);
+    const cutoff = Math.max(
+      this.startedAt - THREAD_ACTIVITY_WINDOW,
+      readState.unthreaded_receipt_timestamp ?? 0
+    );
     const userId = this.core.session?.user_id;
     const targets: { rootId: string; receiptId: string | null; key: string; revision: string }[] =
       [];

@@ -93,11 +93,11 @@ test('updates cached roots on room changes, preserving loaded pages and deduplic
   });
   list.mockResolvedValueOnce({ roots: [changed], next_batch: 'page2' });
   list.mockResolvedValueOnce({ roots: [b], next_batch: null });
-  emit({ type: 'threads_changed', room_id: '!other:example.test' });
+  emit({ type: 'threads_changed', room_id: '!other:example.test', unread: {} });
   await vi.advanceTimersByTimeAsync(250);
   expect(list).toHaveBeenCalledTimes(2);
-  emit({ type: 'threads_changed', room_id: '!forum:example.test' });
-  emit({ type: 'threads_changed', room_id: '!forum:example.test' });
+  emit({ type: 'threads_changed', room_id: '!forum:example.test', unread: {} });
+  emit({ type: 'threads_changed', room_id: '!forum:example.test', unread: {} });
   await vi.advanceTimersByTimeAsync(250);
   expect(list).toHaveBeenCalledTimes(4);
   expect(roots.items[0]?.thread_summary?.num_replies).toBe(3);
@@ -308,15 +308,17 @@ test('ignores threads covered by unthreaded receipts, own replies, expiry, or ma
           receipt_event_id: '$a1',
         },
       ],
-      now - 3_000
+      now - 500
     )
   );
 
   await roots.start('!room:example.org');
   expect([...roots.activity.keys()]).toEqual(['$active:example.test']);
+  const opening = roots.openingRead('$active:example.test');
 
   roots.markRootRead('$active:example.test');
   expect([...roots.activity.keys()]).toEqual([]);
+  expect(opening).toEqual({ hasUnread: true, eventId: '$a1', unread: 1 });
   roots.stop();
 });
 
@@ -347,5 +349,39 @@ test('background refresh keeps existing items visible without flashing loading s
   await Promise.resolve();
   expect(roots.loading).toBe(false);
   expect(roots.items).toEqual([updated]);
+  roots.stop();
+});
+
+test('thread marks follow the count of the room badge, which a visit of the room leaves alone', async () => {
+  const { core } = fixture();
+  const old = Date.now() - 2 * THREAD_ACTIVITY_WINDOW;
+  const root = threadRoot('root', 'Topic', old, {
+    num_replies: 3,
+    latest_event_id: '$latest',
+    latest_timestamp: old + 10,
+  });
+  const rootId = root.event_id ?? root.id;
+  core.rpc.timeline.listThreads.mockResolvedValue({ roots: [root], next_batch: null });
+  // What a visit of the room leaves: its main timeline read through a later
+  // message. By timestamps alone the thread would pass for read (older than
+  // the activity window and than a whole-room receipt): the count decides.
+  core.rpc.timeline.unreadDiagnostics.mockResolvedValue({
+    ...diagnostics(
+      [{ root_event_id: rootId, unread: 2, notifying: 2, highlight: 0, receipt_event_id: null }],
+      Date.now()
+    ),
+    main: { unread: 0, notifying: 0, highlight: 0, receipt_event_id: '$main-latest' },
+  });
+  const roots = new ThreadRoots(core as unknown as CoreClient, {
+    unread: (id) => (id === rootId ? 2 : undefined),
+  });
+  await roots.start('!room:example.test');
+  await vi.waitFor(() => {
+    expect(core.rpc.timeline.unreadDiagnostics).toHaveBeenCalled();
+  });
+  expect(roots.activity.get(rootId)).toEqual({ fresh: true, replies: 2 });
+  expect(roots.openingRead(rootId)).toEqual({ hasUnread: true, eventId: null, unread: 2 });
+  roots.markRootRead(rootId);
+  expect(roots.activity.has(rootId)).toBe(false);
   roots.stop();
 });

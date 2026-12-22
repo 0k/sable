@@ -209,7 +209,7 @@ mod tests {
 
     use super::*;
     use crate::api::rooms::RoomKind;
-    use crate::protocol::{NotificationModeView, RoomJoinRuleView, RoomStateView};
+    use crate::protocol::{NotificationModeView, RoomJoinRuleView, RoomStateView, RoomUnreadView};
 
     fn summary(room_id: &RoomId, rules: &Ruleset) -> RoomListItemView {
         let notification = room_settings(rules, room_id, false);
@@ -272,6 +272,10 @@ mod tests {
         let kept = room_id!("!kept:example.org");
         let gone = room_id!("!gone:example.org");
         let info = || RoomInfo {
+            thread_roots: Vec::new(),
+            thread_unread: RoomUnreadView::default(),
+            corrected_main_receipts: None,
+            main_room_mentions: 0,
             room_kind: Some(RoomKind::Text),
             is_direct: false,
             is_tombstoned: false,
@@ -308,6 +312,10 @@ mod tests {
 
     fn space_info(children: Vec<SpaceChildEdge>) -> RoomInfo {
         RoomInfo {
+            thread_roots: Vec::new(),
+            thread_unread: RoomUnreadView::default(),
+            corrected_main_receipts: None,
+            main_room_mentions: 0,
             room_kind: Some(RoomKind::Space),
             is_direct: false,
             is_tombstoned: false,
