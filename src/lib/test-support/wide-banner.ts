@@ -21,12 +21,14 @@ export const wideBannerProfile: ProfileView = {
   legacy_fields: [],
 };
 
-export async function widePng(): Promise<Uint8Array<ArrayBuffer>> {
-  const canvas = new OffscreenCanvas(2400, 200);
+export function widePng(): Promise<Uint8Array<ArrayBuffer>> {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 2400, height: 200 });
   const context = canvas.getContext('2d');
   if (!context) throw new Error('No canvas context');
   context.fillStyle = '#336699';
   context.fillRect(0, 0, 2400, 200);
-  const blob = await canvas.convertToBlob({ type: 'image/png' });
-  return new Uint8Array(await blob.arrayBuffer());
+  // Encoded at once. `convertToBlob()` encodes when the page has nothing else to do, and only
+  // after a full second when it stays busy, as it does while the other test files run.
+  const encoded = atob(canvas.toDataURL('image/png').split(',')[1]);
+  return Promise.resolve(Uint8Array.from(encoded, (char) => char.charCodeAt(0)));
 }
