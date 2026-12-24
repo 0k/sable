@@ -166,6 +166,20 @@ test('a click anywhere on the row of a joined room opens it, under a hand cursor
   expect(opened).toEqual(['!room:example.org']);
 });
 
+test('the topic of a room is dimmed until the pointer is on it', async () => {
+  await page.viewport(900, 600);
+  const { section, joined } = joinedRoomSection();
+  await render(SpaceLobbySection, sectionProps(section, joined));
+
+  const topic = document.querySelector('.room-topic') as HTMLElement;
+  // The page keeps the pointer where the test before this one left it.
+  await userEvent.unhover(topic);
+  expect(getComputedStyle(topic).opacity).toBe('0.7');
+
+  await userEvent.hover(topic);
+  expect(getComputedStyle(topic).opacity).toBe('1');
+});
+
 test('the options button of a hovered room row shows its own hover', async () => {
   await page.viewport(900, 600);
   const { section, joined } = joinedRoomSection();

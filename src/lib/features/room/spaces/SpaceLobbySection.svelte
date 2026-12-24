@@ -734,6 +734,7 @@
     cursor: pointer;
     font: inherit;
     min-width: 0;
+    opacity: 0.7;
     overflow: hidden;
     padding: 0;
     position: relative;
@@ -745,10 +746,12 @@
 
   .room-topic:hover {
     color: var(--surface-on-container);
+    opacity: 1;
     text-decoration: underline;
   }
 
   .room-topic:focus-visible {
+    opacity: 1;
     outline: var(--focus-ring-width) solid var(--focus-ring);
     outline-offset: var(--focus-ring-offset);
   }
