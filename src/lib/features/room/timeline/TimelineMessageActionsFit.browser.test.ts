@@ -85,6 +85,11 @@ test('a narrow row keeps the toolbar on one line and moves the rest into the men
   const rowBox = row.getBoundingClientRect();
   expect(box.left).toBeGreaterThanOrEqual(rowBox.left);
   expect(box.height).toBeLessThan(40);
+  const parentBox = toolbar.offsetParent?.getBoundingClientRect();
+  if (!parentBox) throw new Error('the toolbar has no offset parent');
+  const startGap = box.left - parentBox.left;
+  const endGap = parentBox.right - box.right;
+  expect(startGap).toBeGreaterThan(endGap - 1);
 
   await userEvent.click(more(toolbar) as HTMLElement);
   await expect

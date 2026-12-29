@@ -1,5 +1,6 @@
 <script lang="ts">
   import IconContext from 'phosphor-svelte/lib/IconContext';
+  import ThreadIcon from 'phosphor-svelte/lib/ScribbleLoopIcon';
   import ReplyIcon from 'phosphor-svelte/lib/ArrowBendUpLeftIcon';
   import EditIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
   import MoreIcon from 'phosphor-svelte/lib/DotsThreeIcon';
@@ -40,7 +41,14 @@
   }: Props = $props();
 
   let rows = $derived(messageMenuRows(actions));
-  let inlineRows = $derived(rows.filter((row) => row.key !== 'reply' && row.key !== 'edit'));
+  // Without Reply (read-only rooms, the forum list), keep the thread row among the other actions.
+  let onReplyInThread = $derived(actions.onReply && actions.onOpenThread);
+  let inlineRows = $derived(
+    rows.filter(
+      (row) =>
+        row.key !== 'reply' && row.key !== 'edit' && (!onReplyInThread || row.key !== 'thread')
+    )
+  );
 
   // Swapping the buttons would unmount an open menu, move a picker's anchor or drop
   // keyboard focus, so the current form is kept until those end.
@@ -104,7 +112,11 @@
   let buttonCost = $state(0);
   let dividerCost = $state(0);
   let leadCount = $derived(
-    quickCount + (actions.onReact ? 1 : 0) + (actions.onReply ? 1 : 0) + (actions.onEdit ? 1 : 0)
+    quickCount +
+      (actions.onReact ? 1 : 0) +
+      (onReplyInThread ? 1 : 0) +
+      (actions.onReply ? 1 : 0) +
+      (actions.onEdit ? 1 : 0)
   );
 
   let inlineCount = $derived.by(() => {
@@ -176,6 +188,17 @@
     >
       <EmojiIcon />
     </ReactionPicker>
+  {/if}
+  {#if onReplyInThread}
+    <IconButton
+      class="message-action-button"
+      size="small"
+      variant="ghost"
+      label={i18n.t('timeline.replyInThread')}
+      onclick={onReplyInThread}
+    >
+      <ThreadIcon />
+    </IconButton>
   {/if}
   {#if actions.onReply}
     <IconButton

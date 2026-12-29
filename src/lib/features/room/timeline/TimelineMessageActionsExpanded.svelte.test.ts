@@ -24,7 +24,15 @@ vi.mock('#lib/rooms/presence.svelte.js', async () => {
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 
 import TimelineItemHarness from './TimelineItemHarness.test.svelte';
-import { core, user, press, hover, resetTimelineItemTest, item } from './timeline-item-fixtures';
+import {
+  core,
+  user,
+  press,
+  hover,
+  resetTimelineItemTest,
+  item,
+  menuLabels,
+} from './timeline-item-fixtures';
 import { withRowFields } from './row-fixtures.js';
 
 afterEach(async () => {
@@ -55,6 +63,69 @@ async function pressInToolbar(button: HTMLElement): Promise<void> {
     hitTest.mockRestore();
   }
 }
+
+const toolbarLabels = () =>
+  Array.from(document.querySelectorAll('.message-actions button'), (button) =>
+    button.getAttribute('aria-label')
+  );
+
+test.each([
+  {
+    context: 'a room',
+    actions: () => ({ onReply: vi.fn(), onOpenThread: vi.fn() }),
+    buttons: ['Reply in thread', 'Reply', 'More actions'],
+    threadInMenu: true,
+  },
+  {
+    context: 'a room where the user may not post',
+    actions: () => ({ onOpenThread: vi.fn() }),
+    buttons: ['More actions'],
+    threadInMenu: true,
+  },
+  {
+    context: 'a thread',
+    actions: () => ({ onReply: vi.fn() }),
+    buttons: ['Reply', 'More actions'],
+    threadInMenu: false,
+  },
+])(
+  'reply actions in the default toolbar and menu in $context',
+  async ({ actions, buttons, threadInMenu }) => {
+    await renderHovered(actions());
+    expect(toolbarLabels()).toEqual(buttons);
+
+    await pressInToolbar(screen.getByRole('button', { name: 'More actions' }));
+    await tick();
+    expect(menuLabels().includes('Reply in thread')).toBe(threadInMenu);
+  }
+);
+
+test('Reply in thread opens the message thread without starting a reply', async () => {
+  const onReply = vi.fn();
+  const onOpenThread = vi.fn();
+  await renderHovered({ onReply, onOpenThread });
+
+  await pressInToolbar(screen.getByRole('button', { name: 'Reply in thread' }));
+
+  expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(item(false).event_id);
+  expect(onReply).not.toHaveBeenCalled();
+});
+
+test('the expanded toolbar shows Reply in thread once before Reply', async () => {
+  setPreference('expandedMessageActions', true);
+  await renderHovered({ onReply: vi.fn(), onOpenThread: vi.fn() });
+
+  const labels = toolbarLabels();
+  expect(labels.slice(0, 2)).toEqual(['Reply in thread', 'Reply']);
+  expect(labels.filter((label) => label === 'Reply in thread')).toHaveLength(1);
+});
+
+test('the expanded toolbar still shows Reply in thread once where the user may not post', async () => {
+  setPreference('expandedMessageActions', true);
+  await renderHovered({ onOpenThread: vi.fn() });
+
+  expect(toolbarLabels().filter((label) => label === 'Reply in thread')).toHaveLength(1);
+});
 
 test('holding Shift lists every action in the toolbar and runs the one pressed', async () => {
   await renderHovered();
